@@ -64,6 +64,62 @@ const App: React.FC = () => {
     lgpdConsent: false
   });
 
+  const [resErrors, setResErrors] = useState<Record<string, string>>({});
+  const [guestErrors, setGuestErrors] = useState<Record<string, string>>({});
+
+  // Ler parâmetros de URL no carregamento inicial para facilitar preenchimento automático
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const propParam = params.get('imovel') || params.get('propertyId') || params.get('property') || params.get('id') || params.get('flat');
+      const sourceParam = params.get('origem') || params.get('source') || params.get('plataforma');
+      const startParam = params.get('checkin') || params.get('entrada') || params.get('startDate');
+      const endParam = params.get('checkout') || params.get('saida') || params.get('endDate');
+      const guestParam = params.get('hospedes') || params.get('guests') || params.get('guestCount');
+
+      setFormData(prev => {
+        let matchedPropId = prev.reservation.propertyId;
+        if (propParam) {
+          const match = PROPERTIES.find(p => 
+            p.id === propParam || 
+            p.name.toLowerCase().includes(propParam.toLowerCase()) ||
+            p.address.toLowerCase().includes(propParam.toLowerCase())
+          );
+          if (match) matchedPropId = match.id;
+        }
+
+        let matchedSource = prev.reservation.bookingSource;
+        if (sourceParam) {
+          const s = sourceParam.toLowerCase();
+          if (s.includes('airbnb')) matchedSource = 'Airbnb';
+          else if (s.includes('booking')) matchedSource = 'Booking.com';
+          else if (s.includes('aluga') || s.includes('goias')) matchedSource = 'alugagoias.com.br';
+          else matchedSource = 'Outros';
+        }
+
+        let parsedGuestCount = prev.reservation.guestCount;
+        if (guestParam) {
+          const num = parseInt(guestParam, 10);
+          if (!isNaN(num) && num >= 1) parsedGuestCount = num;
+        }
+
+        return {
+          ...prev,
+          reservation: {
+            ...prev.reservation,
+            propertyId: matchedPropId,
+            bookingSource: matchedSource,
+            startDate: startParam || prev.reservation.startDate,
+            endDate: endParam || prev.reservation.endDate,
+            guestCount: parsedGuestCount
+          }
+        };
+      });
+    } catch (err) {
+      console.error('Erro ao ler parâmetros da URL:', err);
+    }
+  }, []);
+
   const selectedProperty = PROPERTIES.find(p => p.id === formData.reservation.propertyId) || PROPERTIES[0];
   const isPetAllowedProperty = selectedProperty.petAllowed;
 
@@ -90,6 +146,16 @@ const App: React.FC = () => {
   const handleReservationChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target as HTMLInputElement;
     const val = type === 'checkbox' ? (e.target as HTMLInputElement).checked : value;
+
+    // Limpar erro específico do campo modificado
+    if (resErrors[name]) {
+      setResErrors(prev => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+
     setFormData(prev => {
       const nextReservation = {
         ...prev.reservation,
@@ -116,6 +182,68 @@ const App: React.FC = () => {
         pet: nextPet
       };
     });
+  };
+
+  // Validação explícita da Etapa de Reserva com feedback visual imediato
+  const handleContinueReservation = () => {
+    const errors: Record<string, string> = {};
+
+    if (!formData.reservation.propertyId) {
+      errors.propertyId = t.resErrorProperty;
+    }
+    if (!formData.reservation.bookingSource) {
+      errors.bookingSource = t.resErrorSource;
+    }
+    if (!formData.reservation.startDate) {
+      errors.startDate = t.resErrorCheckin;
+    }
+    if (!formData.reservation.endDate) {
+      errors.endDate = t.resErrorCheckout;
+    } else if (formData.reservation.startDate && formData.reservation.endDate <= formData.reservation.startDate) {
+      errors.endDate = t.resErrorDateOrder;
+    }
+    if (isOtherReason && !formData.reservation.reasonForVisit.trim()) {
+      errors.reasonForVisit = t.resErrorReason;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setResErrors(errors);
+      const firstKey = Object.keys(errors)[0];
+      const elem = document.getElementById(`field_${firstKey}`);
+      if (elem) {
+        elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return;
+    }
+
+    setResErrors({});
+    nextStep();
+  };
+
+  // Validação explícita da Etapa do Titular
+  const handleContinueMainGuest = () => {
+    const errors: Record<string, string> = {};
+
+    if (!formData.mainGuest.fullName.trim()) errors.fullName = t.guestErrorFullName;
+    if (!formData.mainGuest.cpf.trim()) errors.cpf = t.guestErrorCpf;
+    if (!formData.mainGuest.phone.trim()) errors.phone = t.guestErrorPhone;
+    if (!formData.mainGuest.addressZipCode.trim()) errors.addressZipCode = t.guestErrorZip;
+    if (!formData.mainGuest.addressStreet.trim()) errors.addressStreet = t.guestErrorStreet;
+    if (!formData.mainGuest.documentFile) errors.documentFile = t.guestErrorDoc;
+    if (!formData.mainGuest.selfieFile) errors.selfieFile = t.guestErrorSelfie;
+
+    if (Object.keys(errors).length > 0) {
+      setGuestErrors(errors);
+      const firstKey = Object.keys(errors)[0];
+      const elem = document.getElementById(`field_${firstKey}`);
+      if (elem) {
+        elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return;
+    }
+
+    setGuestErrors({});
+    nextStep();
   };
 
   const [searchingCep, setSearchingCep] = useState(false);
@@ -164,6 +292,14 @@ const App: React.FC = () => {
 
   const handleMainGuestChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
+    if (guestErrors[name]) {
+      setGuestErrors(prev => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+
     setFormData(prev => {
       const updatedGuest = { ...prev.mainGuest, [name]: value };
       
@@ -214,7 +350,14 @@ const App: React.FC = () => {
   };
 
   const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => (base64: string) => {
-    if (role === 'main') setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, documentFile: base64 } }));
+    if (role === 'main') {
+      setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, documentFile: base64 } }));
+      setGuestErrors(prev => {
+        const next = { ...prev };
+        delete next.documentFile;
+        return next;
+      });
+    }
     else if (role === 'pet') setFormData(prev => ({ ...prev, pet: { ...prev.pet, vaccineFile: base64 } }));
     else if (index !== undefined) {
       const newCompanions = [...formData.companions];
@@ -365,14 +508,32 @@ const App: React.FC = () => {
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight border-b pb-2">{t.resTitle}</h2>
               <div className="grid gap-4">
-                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 mb-2">
-                  <label className="text-[10px] font-black text-blue-600 uppercase mb-1 block tracking-widest">{t.resPropertyLabel}</label>
+                <div 
+                  id="field_propertyId"
+                  className={`p-4 rounded-2xl border transition-all mb-2 ${
+                    resErrors.propertyId 
+                      ? 'bg-red-50 border-red-300 ring-2 ring-red-200' 
+                      : 'bg-blue-50 border-blue-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] font-black uppercase mb-1 block tracking-widest ${resErrors.propertyId ? 'text-red-600' : 'text-blue-600'}`}>
+                      {t.resPropertyLabel} *
+                    </label>
+                    {resErrors.propertyId && (
+                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
+                        <i className="fas fa-exclamation-circle"></i> {resErrors.propertyId}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[9px] text-blue-400 font-bold mb-2 italic">{t.resPropertyPlaceholder}</p>
                   <select 
                     name="propertyId" 
                     value={formData.reservation.propertyId} 
                     onChange={handleReservationChange} 
-                    className="bg-transparent border-none p-0 focus:ring-0 font-black text-blue-800 text-sm w-full cursor-pointer uppercase"
+                    className={`bg-transparent border-none p-0 focus:ring-0 font-black text-sm w-full cursor-pointer uppercase ${
+                      resErrors.propertyId ? 'text-red-800' : 'text-blue-800'
+                    }`}
                   >
                     <option value="" disabled>{t.resPropertyPlaceholder}</option>
                     {PROPERTIES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -395,19 +556,44 @@ const App: React.FC = () => {
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">{t.resSourceLabel}</label>
+                <div 
+                  id="field_bookingSource"
+                  className={`space-y-2 p-3 rounded-2xl transition-all ${
+                    resErrors.bookingSource ? 'bg-red-50/70 border border-red-300 ring-2 ring-red-100' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] font-bold uppercase tracking-widest ml-1 ${resErrors.bookingSource ? 'text-red-600' : 'text-slate-400'}`}>
+                      {t.resSourceLabel} *
+                    </label>
+                    {resErrors.bookingSource && (
+                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
+                        <i className="fas fa-exclamation-circle"></i> {resErrors.bookingSource}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[9px] text-blue-600 font-bold ml-1 mb-2 italic">{t.resSourceSub}</p>
                   <div className="flex flex-wrap gap-2">
                     {['Airbnb', 'Booking.com', 'alugagoias.com.br', 'Outros'].map(opt => (
                       <button
                         key={opt}
                         type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, bookingSource: opt } }))}
-                        className={`px-4 py-2 rounded-xl border-2 text-[10px] font-bold uppercase transition-all ${
+                        onClick={() => {
+                          setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, bookingSource: opt } }));
+                          if (resErrors.bookingSource) {
+                            setResErrors(prev => {
+                              const next = { ...prev };
+                              delete next.bookingSource;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={`px-4 py-2 rounded-xl border-2 text-[10px] font-bold uppercase transition-all cursor-pointer ${
                           formData.reservation.bookingSource === opt 
                             ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm' 
-                             : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
+                            : resErrors.bookingSource
+                              ? 'border-red-200 bg-white text-slate-600 hover:border-red-300'
+                              : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
                         }`}
                       >
                         {opt}
@@ -426,8 +612,17 @@ const App: React.FC = () => {
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">{t.resReasonLabel}</label>
+                <div id="field_reasonForVisit" className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] font-bold uppercase tracking-widest ml-1 ${resErrors.reasonForVisit ? 'text-red-600' : 'text-slate-400'}`}>
+                      {t.resReasonLabel} *
+                    </label>
+                    {resErrors.reasonForVisit && (
+                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
+                        <i className="fas fa-exclamation-circle"></i> {resErrors.reasonForVisit}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[9px] text-blue-600 font-bold ml-1 mb-2 italic">{t.resReasonSub}</p>
                   <div className="flex flex-wrap gap-2">
                     {[
@@ -444,6 +639,13 @@ const App: React.FC = () => {
                           key={opt.key}
                           type="button"
                           onClick={() => {
+                            if (resErrors.reasonForVisit) {
+                              setResErrors(prev => {
+                                const next = { ...prev };
+                                delete next.reasonForVisit;
+                                return next;
+                              });
+                            }
                             if (opt.key === 'Outro') {
                               setIsOtherReason(true);
                               setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, reasonForVisit: '' } }));
@@ -452,7 +654,7 @@ const App: React.FC = () => {
                               setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, reasonForVisit: opt.key } }));
                             }
                           }}
-                          className={`px-4 py-2 rounded-xl border-2 text-[10px] font-bold uppercase transition-all ${
+                          className={`px-4 py-2 rounded-xl border-2 text-[10px] font-bold uppercase transition-all cursor-pointer ${
                             isSelected 
                               ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm' 
                               : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
@@ -471,21 +673,70 @@ const App: React.FC = () => {
                         type="text"
                         placeholder={t.resReasonOtherPlaceholder}
                         value={['Férias/Lazer', 'Negócios', 'Saúde', 'Parentes/Amigos', 'Eventos'].includes(formData.reservation.reasonForVisit) ? '' : formData.reservation.reasonForVisit}
-                        onChange={(e) => setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, reasonForVisit: e.target.value } }))}
-                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:bg-white transition-all text-xs"
+                        onChange={(e) => {
+                          if (resErrors.reasonForVisit) {
+                            setResErrors(prev => {
+                              const next = { ...prev };
+                              delete next.reasonForVisit;
+                              return next;
+                            });
+                          }
+                          setFormData(prev => ({ ...prev, reservation: { ...prev.reservation, reasonForVisit: e.target.value } }));
+                        }}
+                        className={`w-full px-4 py-3 border rounded-xl font-bold outline-none text-slate-700 placeholder-slate-400 focus:border-blue-500 focus:bg-white transition-all text-xs ${
+                          resErrors.reasonForVisit ? 'bg-red-50 border-red-400 ring-2 ring-red-100' : 'bg-slate-50 border-slate-200'
+                        }`}
                       />
                     </div>
                   )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{t.resCheckinLabel}</label>
-                    <input type="date" name="startDate" value={formData.reservation.startDate} onChange={handleReservationChange} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none" />
+                  <div id="field_startDate" className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className={`text-[10px] font-bold uppercase ml-1 ${resErrors.startDate ? 'text-red-600 font-black' : 'text-slate-400'}`}>
+                        {t.resCheckinLabel} *
+                      </label>
+                    </div>
+                    <input 
+                      type="date" 
+                      name="startDate" 
+                      value={formData.reservation.startDate} 
+                      onChange={handleReservationChange} 
+                      className={`w-full px-4 py-3 border rounded-xl font-bold outline-none transition-all ${
+                        resErrors.startDate 
+                          ? 'bg-red-50 border-red-400 text-red-900 ring-2 ring-red-100' 
+                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500'
+                      }`} 
+                    />
+                    {resErrors.startDate && (
+                      <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1">
+                        <i className="fas fa-exclamation-circle"></i> {resErrors.startDate}
+                      </p>
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{t.resCheckoutLabel}</label>
-                    <input type="date" name="endDate" value={formData.reservation.endDate} onChange={handleReservationChange} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none" />
+                  <div id="field_endDate" className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className={`text-[10px] font-bold uppercase ml-1 ${resErrors.endDate ? 'text-red-600 font-black' : 'text-slate-400'}`}>
+                        {t.resCheckoutLabel} *
+                      </label>
+                    </div>
+                    <input 
+                      type="date" 
+                      name="endDate" 
+                      value={formData.reservation.endDate} 
+                      onChange={handleReservationChange} 
+                      className={`w-full px-4 py-3 border rounded-xl font-bold outline-none transition-all ${
+                        resErrors.endDate 
+                          ? 'bg-red-50 border-red-400 text-red-900 ring-2 ring-red-100' 
+                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500'
+                      }`} 
+                    />
+                    {resErrors.endDate && (
+                      <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1">
+                        <i className="fas fa-exclamation-circle"></i> {resErrors.endDate}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -502,7 +753,7 @@ const App: React.FC = () => {
 
                 <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
                   <label className="text-[10px] font-black text-blue-600 uppercase mb-1 block">{t.resGuestsLabel}</label>
-                  <select name="guestCount" value={formData.reservation.guestCount} onChange={handleReservationChange} className="bg-transparent border-none p-0 focus:ring-0 font-black text-blue-800 text-xl w-full">
+                  <select name="guestCount" value={formData.reservation.guestCount} onChange={handleReservationChange} className="bg-transparent border-none p-0 focus:ring-0 font-black text-blue-800 text-xl w-full cursor-pointer">
                     {Array.from({ length: selectedProperty.capacity || 8 }).map((_, i) => <option key={i+1} value={i+1}>{i+1} {t.resGuestsUnit}</option>)}
                   </select>
                 </div>
@@ -515,7 +766,7 @@ const App: React.FC = () => {
                         name="hasVehicle" 
                         checked={formData.reservation.hasVehicle} 
                         onChange={handleReservationChange} 
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500" 
+                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" 
                       />
                       <span className="text-sm font-bold text-slate-700">{t.resVehicleLabel}</span>
                     </label>
@@ -546,7 +797,72 @@ const App: React.FC = () => {
                   )}
                 </div>
               </div>
-              <button onClick={nextStep} disabled={!formData.reservation.propertyId || !formData.reservation.startDate || !formData.reservation.endDate || !formData.reservation.bookingSource || (isOtherReason && !formData.reservation.reasonForVisit.trim())} className="w-full py-5 bg-blue-600 text-white font-black rounded-2xl shadow-xl shadow-blue-100 active:scale-[0.98] transition-all">{t.continue}</button>
+
+              {/* Banner de resumo de erros para orientar o usuário */}
+              {Object.keys(resErrors).length > 0 && (
+                <div className="p-4 bg-red-50 border-2 border-red-200 rounded-2xl text-red-800 animate-in fade-in duration-200 shadow-sm space-y-2">
+                  <div className="flex items-center gap-2 font-black text-xs uppercase text-red-800">
+                    <i className="fas fa-exclamation-circle text-red-500 text-base animate-pulse"></i>
+                    <span>{t.resErrorBannerTitle}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {resErrors.propertyId && (
+                      <button 
+                        type="button" 
+                        onClick={() => document.getElementById('field_propertyId')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-home text-[10px]"></i> {resErrors.propertyId}
+                      </button>
+                    )}
+                    {resErrors.bookingSource && (
+                      <button 
+                        type="button" 
+                        onClick={() => document.getElementById('field_bookingSource')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-globe text-[10px]"></i> {resErrors.bookingSource}
+                      </button>
+                    )}
+                    {resErrors.startDate && (
+                      <button 
+                        type="button" 
+                        onClick={() => document.getElementById('field_startDate')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-calendar-alt text-[10px]"></i> {resErrors.startDate}
+                      </button>
+                    )}
+                    {resErrors.endDate && (
+                      <button 
+                        type="button" 
+                        onClick={() => document.getElementById('field_endDate')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-calendar-check text-[10px]"></i> {resErrors.endDate}
+                      </button>
+                    )}
+                    {resErrors.reasonForVisit && (
+                      <button 
+                        type="button" 
+                        onClick={() => document.getElementById('field_reasonForVisit')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-comment-dots text-[10px]"></i> {resErrors.reasonForVisit}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <button 
+                type="button"
+                onClick={handleContinueReservation} 
+                className="w-full py-5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black rounded-2xl shadow-xl shadow-blue-200/50 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <span>{t.continue}</span>
+                <i className="fas fa-arrow-right text-sm"></i>
+              </button>
             </div>
           )}
 
@@ -554,11 +870,35 @@ const App: React.FC = () => {
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h2 className="text-lg font-black text-slate-800 uppercase border-b pb-2">{t.guestTitle}</h2>
               <div className="grid gap-4">
-                <input name="fullName" value={formData.mainGuest.fullName} onChange={handleMainGuestChange} placeholder={t.guestFullName} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold uppercase placeholder:text-slate-300" />
+                <div id="field_fullName" className="space-y-1">
+                  <input 
+                    name="fullName" 
+                    value={formData.mainGuest.fullName} 
+                    onChange={handleMainGuestChange} 
+                    placeholder={`${t.guestFullName} *`} 
+                    className={`w-full px-4 py-3 border rounded-xl font-bold uppercase placeholder:text-slate-300 transition-all ${
+                      guestErrors.fullName ? 'bg-red-50 border-red-400 ring-2 ring-red-100 text-red-900' : 'bg-slate-50 border-slate-200'
+                    }`} 
+                  />
+                  {guestErrors.fullName && <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.fullName}</p>}
+                </div>
                 
                 <div className="grid grid-cols-2 gap-4">
-                  <input name="cpf" value={formData.mainGuest.cpf} onChange={handleMainGuestChange} placeholder={t.guestCpf} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" />
-                  <input name="rg" value={formData.mainGuest.rg} onChange={handleMainGuestChange} placeholder={t.guestRg} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" />
+                  <div id="field_cpf" className="space-y-1">
+                    <input 
+                      name="cpf" 
+                      value={formData.mainGuest.cpf} 
+                      onChange={handleMainGuestChange} 
+                      placeholder={`${t.guestCpf} *`} 
+                      className={`w-full px-4 py-3 border rounded-xl font-bold transition-all ${
+                        guestErrors.cpf ? 'bg-red-50 border-red-400 ring-2 ring-red-100 text-red-900' : 'bg-slate-50 border-slate-200'
+                      }`} 
+                    />
+                    {guestErrors.cpf && <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.cpf}</p>}
+                  </div>
+                  <div id="field_rg" className="space-y-1">
+                    <input name="rg" value={formData.mainGuest.rg} onChange={handleMainGuestChange} placeholder={t.guestRg} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" />
+                  </div>
                 </div>
 
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200">
@@ -585,7 +925,18 @@ const App: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <input name="email" value={formData.mainGuest.email} onChange={handleMainGuestChange} placeholder={t.guestEmail} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" />
-                  <input name="phone" value={formData.mainGuest.phone} onChange={handleMainGuestChange} placeholder={t.guestPhone} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" />
+                  <div id="field_phone" className="space-y-1">
+                    <input 
+                      name="phone" 
+                      value={formData.mainGuest.phone} 
+                      onChange={handleMainGuestChange} 
+                      placeholder={`${t.guestPhone} *`} 
+                      className={`w-full px-4 py-3 border rounded-xl font-bold transition-all ${
+                        guestErrors.phone ? 'bg-red-50 border-red-400 ring-2 ring-red-100 text-red-900' : 'bg-slate-50 border-slate-200'
+                      }`} 
+                    />
+                    {guestErrors.phone && <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.phone}</p>}
+                  </div>
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 p-5 rounded-2xl space-y-4">
@@ -596,8 +947,8 @@ const App: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="md:col-span-2 space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{t.guestZipCode}</label>
+                    <div id="field_addressZipCode" className="md:col-span-2 space-y-1">
+                      <label className={`text-[10px] font-bold uppercase ml-1 ${guestErrors.addressZipCode ? 'text-red-600 font-black' : 'text-slate-400'}`}>{t.guestZipCode} *</label>
                       <div className="relative flex gap-2">
                         <input 
                           name="addressZipCode" 
@@ -609,32 +960,38 @@ const App: React.FC = () => {
                             }
                           }} 
                           placeholder="00000-000" 
-                          className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-bold text-sm" 
+                          className={`w-full px-4 py-2.5 bg-white border rounded-xl font-bold text-sm transition-all ${
+                            guestErrors.addressZipCode ? 'border-red-400 ring-2 ring-red-100 bg-red-50/50' : 'border-slate-200'
+                          }`} 
                         />
                         <button 
                           type="button"
                           onClick={() => lookupCep(formData.mainGuest.addressZipCode || '')}
                           disabled={searchingCep}
-                          className="px-4 bg-blue-600 hover:bg-blue-700 text-white font-black text-[10px] rounded-xl shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap uppercase"
+                          className="px-4 bg-blue-600 hover:bg-blue-700 text-white font-black text-[10px] rounded-xl shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap uppercase cursor-pointer"
                         >
                           {searchingCep ? <i className="fas fa-spinner fa-spin"></i> : <i className="fas fa-search"></i>}
                           {t.guestZipSearch}
                         </button>
                       </div>
+                      {guestErrors.addressZipCode && <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.addressZipCode}</p>}
                       {cepError && <span className="text-[10px] font-bold text-red-500 ml-1 block">{cepError}</span>}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="md:col-span-3 space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{t.guestAddressLine}</label>
+                    <div id="field_addressStreet" className="md:col-span-3 space-y-1">
+                      <label className={`text-[10px] font-bold uppercase ml-1 ${guestErrors.addressStreet ? 'text-red-600 font-black' : 'text-slate-400'}`}>{t.guestAddressLine} *</label>
                       <input 
                         name="addressStreet" 
                         value={formData.mainGuest.addressStreet || ''} 
                         onChange={handleMainGuestChange} 
                         placeholder="Rua Exemplo, 123" 
-                        className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl font-bold text-sm uppercase placeholder:text-slate-300" 
+                        className={`w-full px-4 py-2.5 bg-white border rounded-xl font-bold text-sm uppercase placeholder:text-slate-300 transition-all ${
+                          guestErrors.addressStreet ? 'border-red-400 ring-2 ring-red-100 bg-red-50/50' : 'border-slate-200'
+                        }`} 
                       />
+                      {guestErrors.addressStreet && <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.addressStreet}</p>}
                     </div>
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{t.guestComplement}</label>
@@ -673,13 +1030,26 @@ const App: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  <FileUpload id="doc_main" label={t.guestDocUpload} onFileSelect={handleUpload('main')} lang={lang} />
-                  <SelfieCapture 
-                    label={t.guestSelfieLabel} 
-                    hint={t.guestSelfieHint}
-                    onCapture={(base64) => setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, selfieFile: base64 } }))} 
-                    lang={lang}
-                  />
+                  <div id="field_documentFile" className={`p-1 rounded-2xl transition-all ${guestErrors.documentFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
+                    <FileUpload id="doc_main" label={t.guestDocUpload} onFileSelect={handleUpload('main')} lang={lang} />
+                    {guestErrors.documentFile && <p className="text-[10px] font-bold text-red-500 mt-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.documentFile}</p>}
+                  </div>
+                  <div id="field_selfieFile" className={`p-1 rounded-2xl transition-all ${guestErrors.selfieFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
+                    <SelfieCapture 
+                      label={t.guestSelfieLabel} 
+                      hint={t.guestSelfieHint}
+                      onCapture={(base64) => {
+                        setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, selfieFile: base64 } }));
+                        setGuestErrors(prev => {
+                          const next = { ...prev };
+                          delete next.selfieFile;
+                          return next;
+                        });
+                      }} 
+                      lang={lang}
+                    />
+                    {guestErrors.selfieFile && <p className="text-[10px] font-bold text-red-500 mt-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.selfieFile}</p>}
+                  </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-slate-100">
@@ -716,12 +1086,34 @@ const App: React.FC = () => {
                 </div>
               </div>
 
+              {/* Banner de resumo de erros do titular */}
+              {Object.keys(guestErrors).length > 0 && (
+                <div className="p-4 bg-red-50 border-2 border-red-200 rounded-2xl text-red-800 animate-in fade-in duration-200 shadow-sm space-y-2">
+                  <div className="flex items-center gap-2 font-black text-xs uppercase text-red-800">
+                    <i className="fas fa-exclamation-circle text-red-500 text-base animate-pulse"></i>
+                    <span>{t.guestErrorBannerTitle}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {Object.entries(guestErrors).map(([key, msg]) => (
+                      <button 
+                        key={key}
+                        type="button" 
+                        onClick={() => document.getElementById(`field_${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                      >
+                        <i className="fas fa-exclamation text-[10px]"></i> {msg}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-4">
-                <button onClick={prevStep} className="flex-1 py-4 bg-slate-100 font-bold rounded-xl text-slate-600">{t.back}</button>
+                <button type="button" onClick={prevStep} className="flex-1 py-4 bg-slate-100 hover:bg-slate-200 font-bold rounded-xl text-slate-600 cursor-pointer">{t.back}</button>
                 <button 
-                  onClick={nextStep} 
-                  disabled={!formData.mainGuest.fullName || !formData.mainGuest.cpf || !formData.mainGuest.phone || !formData.mainGuest.documentFile || !formData.mainGuest.selfieFile || !formData.mainGuest.addressStreet || !formData.mainGuest.addressZipCode} 
-                  className="flex-[2] py-4 bg-blue-600 text-white font-black rounded-xl disabled:opacity-30 transition-all animate-none"
+                  type="button"
+                  onClick={handleContinueMainGuest} 
+                  className="flex-[2] py-4 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl transition-all cursor-pointer shadow-lg shadow-blue-100"
                 >
                   {isPetAllowedProperty ? t.guestNextStepPet : t.guestNextStepCompanions}
                 </button>

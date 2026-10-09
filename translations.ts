@@ -60,6 +60,13 @@ export interface TranslationDict {
   resVehiclePlate: string;
   resObservationsLabel: string;
   resObservationsPlaceholder: string;
+  resErrorBannerTitle: string;
+  resErrorProperty: string;
+  resErrorSource: string;
+  resErrorCheckin: string;
+  resErrorCheckout: string;
+  resErrorDateOrder: string;
+  resErrorReason: string;
 
   // Step 3: Main Guest Ident
   guestTitle: string;
@@ -100,6 +107,14 @@ export interface TranslationDict {
   guestEmergencyOther: string;
   guestNextStepPet: string;
   guestNextStepCompanions: string;
+  guestErrorBannerTitle: string;
+  guestErrorFullName: string;
+  guestErrorCpf: string;
+  guestErrorPhone: string;
+  guestErrorZip: string;
+  guestErrorStreet: string;
+  guestErrorDoc: string;
+  guestErrorSelfie: string;
 
   // Step 4: Pet Info
   petTitle: string;
@@ -205,6 +220,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     resVehiclePlate: "Placa (Opcional)",
     resObservationsLabel: "Observações (Opcional)",
     resObservationsPlaceholder: "Escreva aqui alguma observação sobre sua estadia (ex: horário previsto de chegada, berço, etc.)",
+    resErrorBannerTitle: "Por favor, preencha os campos obrigatórios acima para continuar:",
+    resErrorProperty: "Selecione o imóvel da sua reserva",
+    resErrorSource: "Selecione onde foi feita a reserva (Airbnb, Booking, etc.)",
+    resErrorCheckin: "Informe a data de check-in (entrada)",
+    resErrorCheckout: "Informe a data de check-out (saída)",
+    resErrorDateOrder: "A data de check-out deve ser posterior à data de check-in",
+    resErrorReason: "Informe o motivo da sua viagem",
 
     guestTitle: "2. Identificação do Titular",
     guestFullName: "NOME COMPLETO",
@@ -244,6 +266,14 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     guestEmergencyOther: "Outro",
     guestNextStepPet: "PRÓXIMO: PET",
     guestNextStepCompanions: "PRÓXIMO: OCUPANTES",
+    guestErrorBannerTitle: "Por favor, preencha os campos obrigatórios do titular:",
+    guestErrorFullName: "Nome completo do titular",
+    guestErrorCpf: "CPF do titular",
+    guestErrorPhone: "Telefone / WhatsApp",
+    guestErrorZip: "CEP do endereço",
+    guestErrorStreet: "Logradouro (Rua/Avenida) e número",
+    guestErrorDoc: "Foto do documento de identidade",
+    guestErrorSelfie: "Selfie com documento",
 
     petTitle: "VOCÊ LEVARÁ PET?",
     petSub: "Informação obrigatória para o contrato",
@@ -343,6 +373,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     resVehiclePlate: "Plate (Optional)",
     resObservationsLabel: "Observations (Optional)",
     resObservationsPlaceholder: "Enter any observations about your stay here (e.g. estimated arrival time, crib request, etc.)",
+    resErrorBannerTitle: "Please complete the required fields above to continue:",
+    resErrorProperty: "Select the booking property",
+    resErrorSource: "Select where you booked (Airbnb, Booking, etc.)",
+    resErrorCheckin: "Provide check-in date",
+    resErrorCheckout: "Provide check-out date",
+    resErrorDateOrder: "Check-out date must be after check-in date",
+    resErrorReason: "Provide the reason for your visit",
 
     guestTitle: "2. Main Guest Identification",
     guestFullName: "FULL NAME",
@@ -382,6 +419,14 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     guestEmergencyOther: "Other",
     guestNextStepPet: "NEXT: PET",
     guestNextStepCompanions: "NEXT: OCCUPANTS",
+    guestErrorBannerTitle: "Please complete the required main guest fields:",
+    guestErrorFullName: "Full name",
+    guestErrorCpf: "CPF / Tax ID",
+    guestErrorPhone: "Phone / WhatsApp",
+    guestErrorZip: "Postal code (CEP)",
+    guestErrorStreet: "Street address and number",
+    guestErrorDoc: "Identity document photo",
+    guestErrorSelfie: "Selfie holding document",
 
     petTitle: "WILL YOU BRING A PET?",
     petSub: "Mandatory information for the agreement",
@@ -481,6 +526,13 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     resVehiclePlate: "Matrícula (Opcional)",
     resObservationsLabel: "Observaciones (Opcional)",
     resObservationsPlaceholder: "Escriba aquí alguna observación sobre su estadía (por ejemplo, hora prevista de llegada, solicitud de cuna, etc.)",
+    resErrorBannerTitle: "Por favor, complete los campos obligatorios arriba para continuar:",
+    resErrorProperty: "Seleccione el inmueble de su reserva",
+    resErrorSource: "Seleccione dónde realizó la reserva (Airbnb, Booking, etc.)",
+    resErrorCheckin: "Indique la fecha de check-in (entrada)",
+    resErrorCheckout: "Indique la fecha de check-out (salida)",
+    resErrorDateOrder: "La fecha de check-out debe ser posterior al check-in",
+    resErrorReason: "Indique el motivo de su viaje",
 
     guestTitle: "2. Identificación del Titular",
     guestFullName: "NOMBRE COMPLETO",
@@ -520,6 +572,14 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     guestEmergencyOther: "Otro",
     guestNextStepPet: "SIGUIENTE: MASCOTA",
     guestNextStepCompanions: "SIGUIENTE: OCUPANTES",
+    guestErrorBannerTitle: "Por favor, complete los campos obligatorios del titular:",
+    guestErrorFullName: "Nombre completo del titular",
+    guestErrorCpf: "CPF / Documento",
+    guestErrorPhone: "Teléfono / WhatsApp",
+    guestErrorZip: "Código postal",
+    guestErrorStreet: "Dirección y número",
+    guestErrorDoc: "Foto del documento de identidad",
+    guestErrorSelfie: "Selfie con el documento",
 
     petTitle: "¿LLEVARÁ MASCOTA?",
     petSub: "Información obligatoria para el contrato",

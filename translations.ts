@@ -169,6 +169,17 @@ export interface TranslationDict {
   cameraOptionB: string;
   cameraOptionBDesc: string;
   cameraOptionBButton: string;
+  docAutoExtractHint: string;
+  docAutoExtractLoading: string;
+  docAutoExtractLoadingSub: string;
+  docAutoExtractChange: string;
+  docAutoExtractSuccess: string;
+  docAutoExtractPartialWarning: string;
+  docAutoExtractError: string;
+  docFieldName: string;
+  docFieldCpf: string;
+  docFieldRg: string;
+  docFieldAddress: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationDict> = {
@@ -331,7 +342,18 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     cameraOptionADesc: "Aponte a câmera do celular para o código QR abaixo para abrir este passo diretamente no seu smartphone:",
     cameraOptionB: "Opção B: Upload de Arquivo",
     cameraOptionBDesc: "Envie uma foto da sua selfie com documento previamente salva no computador:",
-    cameraOptionBButton: "Selecionar Imagem de Selfie"
+    cameraOptionBButton: "Selecionar Imagem de Selfie",
+    docAutoExtractHint: "Envie a foto ou PDF do documento primeiro para preencher os dados automaticamente.",
+    docAutoExtractLoading: "Lendo documento...",
+    docAutoExtractLoadingSub: "Extraindo dados para preenchimento automático",
+    docAutoExtractChange: "Clique para substituir o arquivo",
+    docAutoExtractSuccess: "Dados preenchidos automaticamente ({fields}). Confira se está tudo correto.",
+    docAutoExtractPartialWarning: "Documento anexado, mas não conseguimos ler os dados com nitidez. Preencha os campos manualmente.",
+    docAutoExtractError: "Documento anexado, porém a leitura automática falhou. Preencha os campos manualmente.",
+    docFieldName: "Nome",
+    docFieldCpf: "CPF",
+    docFieldRg: "RG",
+    docFieldAddress: "Endereço"
   },
   en: {
     wellintonName: "WELLINGTON RODOVALHO",
@@ -492,7 +514,18 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     cameraOptionADesc: "Point your phone's camera at the QR code below to open this step directly on your smartphone:",
     cameraOptionB: "Option B: File Upload",
     cameraOptionBDesc: "Upload a photo of your selfie with document already saved on your computer:",
-    cameraOptionBButton: "Select Selfie Image"
+    cameraOptionBButton: "Select Selfie Image",
+    docAutoExtractHint: "Upload the document photo or PDF first to auto-fill the form fields.",
+    docAutoExtractLoading: "Reading document...",
+    docAutoExtractLoadingSub: "Extracting data to auto-fill the form",
+    docAutoExtractChange: "Click to replace file",
+    docAutoExtractSuccess: "Auto-filled fields ({fields}). Please review the details.",
+    docAutoExtractPartialWarning: "Document attached, but we could not read the details clearly. Please fill in the fields manually.",
+    docAutoExtractError: "Document attached, but automatic reading failed. Please fill in the fields manually.",
+    docFieldName: "Name",
+    docFieldCpf: "CPF",
+    docFieldRg: "ID/RG",
+    docFieldAddress: "Address"
   },
   es: {
     wellintonName: "WELLINGTON RODOVALHO",
@@ -653,6 +686,17 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     cameraOptionADesc: "Apunte la cámara de su celular al código QR de abajo para abrir este paso directamente en su smartphone:",
     cameraOptionB: "Opción B: Subir Archivo",
     cameraOptionBDesc: "Suba una foto de su selfie con documento previamente guardada en la computadora:",
-    cameraOptionBButton: "Seleccionar Imagen de Selfie"
+    cameraOptionBButton: "Seleccionar Imagen de Selfie",
+    docAutoExtractHint: "Suba primero la foto o PDF del documento para completar los datos automáticamente.",
+    docAutoExtractLoading: "Leyendo documento...",
+    docAutoExtractLoadingSub: "Extrayendo datos para autocompletar el formulario",
+    docAutoExtractChange: "Haga clic para reemplazar el archivo",
+    docAutoExtractSuccess: "Datos completados automáticamente ({fields}). Revise que todo sea correcto.",
+    docAutoExtractPartialWarning: "Documento adjunto, pero no pudimos leer los datos con claridad. Complete los campos manualmente.",
+    docAutoExtractError: "Documento adjunto, pero falló la lectura automática. Complete los campos manualmente.",
+    docFieldName: "Nombre",
+    docFieldCpf: "CPF",
+    docFieldRg: "RG/Documento",
+    docFieldAddress: "Dirección"
   }
 };

@@ -2,8 +2,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FormStep, FullFormData, PROPERTIES } from './types';
 import { saveToGoogleSheets } from './services/externalServices';
+import { extractDocumentData } from './services/geminiService';
 import StepIndicator from './components/StepIndicator';
-import FileUpload from './components/FileUpload';
+import FileUpload, { ExtractFeedback } from './components/FileUpload';
 import SelfieCapture from './components/SelfieCapture';
 import Logo from './components/Logo';
 import { AdminPanel } from './components/AdminPanel';
@@ -74,6 +75,10 @@ const App: React.FC = () => {
   const [resErrors, setResErrors] = useState<Record<string, string>>({});
   const [guestErrors, setGuestErrors] = useState<Record<string, string>>({});
   const [compErrors, setCompErrors] = useState<Record<string, string>>({});
+  const [extractingMainDoc, setExtractingMainDoc] = useState(false);
+  const [mainDocFeedback, setMainDocFeedback] = useState<ExtractFeedback | null>(null);
+  const [extractingCompDocs, setExtractingCompDocs] = useState<Record<number, boolean>>({});
+  const [compDocFeedback, setCompDocFeedback] = useState<Record<number, ExtractFeedback | null>>({});
   const [validationBalloon, setValidationBalloon] = useState<{
     isOpen: boolean;
     title: string;
@@ -481,7 +486,7 @@ const App: React.FC = () => {
     });
   };
 
-  const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => (base64: string) => {
+  const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => async (base64: string, ocrBase64?: string) => {
     if (role === 'main') {
       setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, documentFile: base64 } }));
       setGuestErrors(prev => {
@@ -489,6 +494,78 @@ const App: React.FC = () => {
         delete next.documentFile;
         return next;
       });
+
+      setExtractingMainDoc(true);
+      setMainDocFeedback(null);
+      try {
+        const extracted = await extractDocumentData(ocrBase64 || base64);
+        const filledLabels: string[] = [];
+
+        if (extracted.fullName) filledLabels.push(t.docFieldName);
+        if (extracted.cpf) filledLabels.push(t.docFieldCpf);
+        if (extracted.rg) filledLabels.push(t.docFieldRg);
+        if (extracted.addressStreet || extracted.addressZipCode || extracted.addressCityState) {
+          filledLabels.push(t.docFieldAddress);
+        }
+
+        if (filledLabels.length > 0) {
+          setFormData(prev => {
+            const updatedGuest = {
+              ...prev.mainGuest,
+              fullName: extracted.fullName || prev.mainGuest.fullName,
+              cpf: extracted.cpf || prev.mainGuest.cpf,
+              rg: extracted.rg || prev.mainGuest.rg,
+              nationality: extracted.nationality || prev.mainGuest.nationality,
+              addressStreet: extracted.addressStreet || prev.mainGuest.addressStreet,
+              addressDistrict: extracted.addressDistrict || prev.mainGuest.addressDistrict,
+              addressCityState: extracted.addressCityState || prev.mainGuest.addressCityState,
+              addressZipCode: extracted.addressZipCode || prev.mainGuest.addressZipCode,
+            };
+
+            const parts = [];
+            if (updatedGuest.addressStreet) parts.push(updatedGuest.addressStreet);
+            if (updatedGuest.addressComplement) parts.push(updatedGuest.addressComplement);
+            if (updatedGuest.addressDistrict) parts.push(`Bairro: ${updatedGuest.addressDistrict}`);
+            if (updatedGuest.addressCityState) parts.push(updatedGuest.addressCityState);
+            if (updatedGuest.addressZipCode) parts.push(`CEP: ${updatedGuest.addressZipCode}`);
+            if (parts.length > 0) {
+              updatedGuest.address = parts.join(', ');
+            }
+
+            return { ...prev, mainGuest: updatedGuest };
+          });
+
+          setGuestErrors(prev => {
+            const next = { ...prev };
+            if (extracted.fullName) delete next.fullName;
+            if (extracted.cpf) delete next.cpf;
+            if (extracted.addressStreet) delete next.addressStreet;
+            if (extracted.addressZipCode) delete next.addressZipCode;
+            return next;
+          });
+
+          if (extracted.addressZipCode && !extracted.addressStreet) {
+            lookupCep(extracted.addressZipCode);
+          }
+
+          setMainDocFeedback({
+            type: 'success',
+            message: t.docAutoExtractSuccess.replace('{fields}', filledLabels.join(', ')),
+          });
+        } else {
+          setMainDocFeedback({
+            type: 'warning',
+            message: t.docAutoExtractPartialWarning,
+          });
+        }
+      } catch (err: any) {
+        setMainDocFeedback({
+          type: 'error',
+          message: err?.message || t.docAutoExtractError,
+        });
+      } finally {
+        setExtractingMainDoc(false);
+      }
     }
     else if (role === 'pet') setFormData(prev => ({ ...prev, pet: { ...prev.pet, vaccineFile: base64 } }));
     else if (index !== undefined) {
@@ -515,6 +592,76 @@ const App: React.FC = () => {
         newCompanions[index] = { ...newCompanions[index], documentFile: base64 };
         return { ...prev, companions: newCompanions };
       });
+
+      setExtractingCompDocs(prev => ({ ...prev, [index]: true }));
+      setCompDocFeedback(prev => ({ ...prev, [index]: null }));
+      try {
+        const extracted = await extractDocumentData(ocrBase64 || base64);
+        const filledLabels: string[] = [];
+
+        if (extracted.fullName) filledLabels.push(t.docFieldName);
+        if (extracted.cpf) filledLabels.push(t.docFieldCpf);
+        if (extracted.rg) filledLabels.push(t.docFieldRg);
+
+        if (filledLabels.length > 0) {
+          setFormData(prev => {
+            const newCompanions = [...prev.companions];
+            const current = newCompanions[index] || {
+              id: Math.random().toString(),
+              name: '',
+              rg: '',
+              cpf: '',
+              email: '',
+              phone: '',
+              documentNumber: ''
+            };
+            const nextCpf = extracted.cpf || current.cpf;
+            const nextRg = extracted.rg || current.rg;
+            newCompanions[index] = {
+              ...current,
+              name: extracted.fullName || current.name,
+              cpf: nextCpf,
+              rg: nextRg,
+              documentNumber: nextCpf || nextRg || current.documentNumber,
+            };
+            return { ...prev, companions: newCompanions };
+          });
+
+          setCompErrors(prev => {
+            const next = { ...prev };
+            if (extracted.fullName) delete next[`comp_${index}_name`];
+            if (extracted.cpf) delete next[`comp_${index}_cpf`];
+            if (extracted.rg) delete next[`comp_${index}_rg`];
+            return next;
+          });
+
+          setCompDocFeedback(prev => ({
+            ...prev,
+            [index]: {
+              type: 'success',
+              message: t.docAutoExtractSuccess.replace('{fields}', filledLabels.join(', ')),
+            },
+          }));
+        } else {
+          setCompDocFeedback(prev => ({
+            ...prev,
+            [index]: {
+              type: 'warning',
+              message: t.docAutoExtractPartialWarning,
+            },
+          }));
+        }
+      } catch (err: any) {
+        setCompDocFeedback(prev => ({
+          ...prev,
+          [index]: {
+            type: 'error',
+            message: err?.message || t.docAutoExtractError,
+          },
+        }));
+      } finally {
+        setExtractingCompDocs(prev => ({ ...prev, [index]: false }));
+      }
     }
   };
 
@@ -1196,6 +1343,32 @@ const App: React.FC = () => {
             <div className="space-y-6 animate-in slide-in-from-right-4">
               <h2 className="text-lg font-black text-slate-800 uppercase border-b pb-2">{t.guestTitle}</h2>
               <div className="grid gap-4">
+                <div
+                  id="field_documentFile"
+                  className={`p-4 rounded-2xl transition-all ${
+                    guestErrors.documentFile
+                      ? 'border-2 border-red-400 bg-red-50/40'
+                      : 'bg-blue-50/60 border border-blue-200'
+                  }`}
+                >
+                  <FileUpload
+                    id="doc_main"
+                    label={`${t.guestDocUpload} *`}
+                    hint={t.docAutoExtractHint}
+                    value={formData.mainGuest.documentFile}
+                    hasError={!!guestErrors.documentFile}
+                    isExtracting={extractingMainDoc}
+                    extractFeedback={mainDocFeedback}
+                    onFileSelect={handleUpload('main')}
+                    lang={lang}
+                  />
+                  {guestErrors.documentFile && (
+                    <p className="text-[10px] font-bold text-red-500 mt-1.5 flex items-center gap-1">
+                      <i className="fas fa-exclamation-circle"></i> {guestErrors.documentFile}
+                    </p>
+                  )}
+                </div>
+
                 <div id="field_fullName" className="space-y-1">
                   <input 
                     name="fullName" 
@@ -1355,11 +1528,7 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  <div id="field_documentFile" className={`p-1 rounded-2xl transition-all ${guestErrors.documentFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
-                    <FileUpload id="doc_main" label={t.guestDocUpload} value={formData.mainGuest.documentFile} hasError={!!guestErrors.documentFile} onFileSelect={handleUpload('main')} lang={lang} />
-                    {guestErrors.documentFile && <p className="text-[10px] font-bold text-red-500 mt-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.documentFile}</p>}
-                  </div>
+                <div className="pt-2">
                   <div id="field_selfieFile" className={`p-1 rounded-2xl transition-all ${guestErrors.selfieFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
                     <SelfieCapture 
                       label={t.guestSelfieLabel} 
@@ -1552,6 +1721,32 @@ const App: React.FC = () => {
                           {t.compGuestLabel} {idx + 2}
                         </div>
                         <div className="pt-4 grid gap-3">
+                          <div
+                            id={`field_comp_${idx}_documentFile`}
+                            className={`p-3 rounded-2xl transition-all ${
+                              docErr
+                                ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse'
+                                : 'bg-blue-50/60 border border-blue-200'
+                            }`}
+                          >
+                            <FileUpload
+                              id={`doc_comp_${idx}`}
+                              label={`${t.compDocUpload} *`}
+                              hint={t.docAutoExtractHint}
+                              value={formData.companions[idx]?.documentFile}
+                              hasError={!!docErr}
+                              isExtracting={!!extractingCompDocs[idx]}
+                              extractFeedback={compDocFeedback[idx] || null}
+                              onFileSelect={handleUpload('companion', idx)}
+                              lang={lang}
+                            />
+                            {docErr && (
+                              <p className="text-[10px] font-black text-red-600 mt-1.5 flex items-center gap-1">
+                                <i className="fas fa-exclamation-circle"></i> {docErr}
+                              </p>
+                            )}
+                          </div>
+
                           <div id={`field_comp_${idx}_name`} className="space-y-1">
                             <label className={`text-[9px] font-black uppercase ml-1 ${nameErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestFullName} *</label>
                             <input 
@@ -1630,29 +1825,6 @@ const App: React.FC = () => {
                               />
                               {phoneErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {phoneErr}</p>}
                             </div>
-                          </div>
-
-                          <div
-                            id={`field_comp_${idx}_documentFile`}
-                            className={`p-3 rounded-2xl transition-all mt-1 ${
-                              docErr
-                                ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse'
-                                : 'bg-white border border-slate-200'
-                            }`}
-                          >
-                            <FileUpload
-                              id={`doc_comp_${idx}`}
-                              label={`${t.compDocUpload} *`}
-                              value={formData.companions[idx]?.documentFile}
-                              hasError={!!docErr}
-                              onFileSelect={handleUpload('companion', idx)}
-                              lang={lang}
-                            />
-                            {docErr && (
-                              <p className="text-[10px] font-black text-red-600 mt-1.5 flex items-center gap-1">
-                                <i className="fas fa-exclamation-circle"></i> {docErr}
-                              </p>
-                            )}
                           </div>
                         </div>
                       </div>

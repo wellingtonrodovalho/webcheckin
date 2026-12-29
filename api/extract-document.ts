@@ -194,10 +194,15 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const apiKey = (
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.API_KEY ||
+      ''
+    ).trim();
     if (!apiKey) {
       return res.status(503).json({
-        error: 'Chave GEMINI_API_KEY não configurada nas variáveis de ambiente do servidor (Vercel / Settings > Secrets).',
+        error: 'Chave GEMINI_API_KEY não configurada nas variáveis de ambiente da Vercel.',
         code: 'API_KEY_MISSING',
       });
     }

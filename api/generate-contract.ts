@@ -34,9 +34,14 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const apiKey = (
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.API_KEY ||
+      ''
+    ).trim();
     if (!apiKey) {
-      return res.status(503).json({ error: 'Chave GEMINI_API_KEY não configurada no servidor.' });
+      return res.status(503).json({ error: 'Chave GEMINI_API_KEY não configurada nas variáveis de ambiente da Vercel.' });
     }
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};

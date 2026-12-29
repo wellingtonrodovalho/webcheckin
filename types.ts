@@ -111,7 +111,7 @@ export const PROPERTIES: Property[] = [
   },
   {
     id: "9",
-    name: "Flat no Sun Square Praça do Sol Setor Oeste",
+    name: "Flat no Sun Square Praça do Sol Setor Oeste (Flat 1208A)",
     address: "Rua 9, 244, Flat 1208A, Sun Square, Setor Oeste, Goiânia-GO, 74110-100",
     ownerName: "LEANDRO CARVALHAL FERREIRA",
     ownerCpf: "",

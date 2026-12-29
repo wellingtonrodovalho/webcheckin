@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Language, TRANSLATIONS } from '../translations';
 
 interface FileUploadProps {
@@ -7,13 +7,27 @@ interface FileUploadProps {
   onFileSelect: (base64: string) => void;
   id: string;
   lang?: Language;
+  value?: string;
+  hasError?: boolean;
 }
 
-const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, id, lang = 'pt' }) => {
+const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, id, lang = 'pt', value, hasError = false }) => {
   const t = TRANSLATIONS[lang];
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(value || null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [fileType, setFileType] = useState<'image' | 'pdf' | null>(null);
+  const [fileType, setFileType] = useState<'image' | 'pdf' | null>(
+    value ? (value.startsWith('data:application/pdf') ? 'pdf' : 'image') : null
+  );
+
+  useEffect(() => {
+    if (value) {
+      setPreview(value);
+      setFileType(value.startsWith('data:application/pdf') ? 'pdf' : 'image');
+    } else if (value === '') {
+      setPreview(null);
+      setFileType(null);
+    }
+  }, [value]);
 
   const processFile = (file: File) => {
     setIsProcessing(true);
@@ -77,7 +91,7 @@ const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, id, lang =
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-sm font-medium text-slate-700">{label}</label>
+      <label className={`text-sm font-bold ${hasError ? 'text-red-700' : 'text-slate-700'}`}>{label}</label>
       <div className="relative group">
         <input
           type="file"
@@ -89,7 +103,11 @@ const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, id, lang =
         <label
           htmlFor={id}
           className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-xl cursor-pointer transition-all
-            ${preview ? 'border-emerald-400 bg-emerald-50' : 'border-slate-300 bg-slate-50 hover:bg-slate-100 hover:border-blue-400'}
+            ${preview
+              ? 'border-emerald-400 bg-emerald-50'
+              : hasError
+                ? 'border-red-500 bg-red-50 hover:bg-red-100/70'
+                : 'border-slate-300 bg-slate-50 hover:bg-slate-100 hover:border-blue-400'}
             ${isProcessing ? 'opacity-50 cursor-wait' : ''}`}
         >
           {isProcessing ? (
@@ -106,8 +124,8 @@ const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, id, lang =
             </div>
           ) : (
             <div className="text-center p-4">
-              <i className="fas fa-file-upload text-slate-400 text-3xl mb-2"></i>
-              <p className="text-slate-500 text-[10px] font-bold uppercase">{t.compUploadAllowedTypes}</p>
+              <i className={`fas fa-file-upload text-3xl mb-2 ${hasError ? 'text-red-400' : 'text-slate-400'}`}></i>
+              <p className={`text-[10px] font-bold uppercase ${hasError ? 'text-red-600' : 'text-slate-500'}`}>{t.compUploadAllowedTypes}</p>
             </div>
           )}
         </label>

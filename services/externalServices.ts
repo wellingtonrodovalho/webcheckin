@@ -521,7 +521,7 @@ PET:
 
 ACOMPANHANTES:
 ${data.companions.length > 0 
-  ? data.companions.map((c, i) => `${i+1}. ${c.name} (RG: ${c.rg || '-'}, CPF: ${c.cpf || '-'}, Email: ${c.email || '-'}, Tel: ${c.phone || '-'})`).join('\n')
+  ? data.companions.map((c, i) => `${i+1}. ${c.name} (RG: ${c.rg || '-'}, CPF: ${c.cpf || '-'}, Email: ${c.email || '-'}, Tel: ${c.phone || '-'}${c.documentFile ? ', Documento: Anexado' : ''})`).join('\n')
   : 'Nenhum'}
 --------------------------------------------------
 `.trim();
@@ -605,42 +605,49 @@ ${data.companions.length > 0
     "Acompanhante 1 CPF": data.companions[0]?.cpf || '',
     "Acompanhante 1 Email": data.companions[0]?.email || '',
     "Acompanhante 1 Telefone": data.companions[0]?.phone || '',
+    "Acompanhante 1 Documento": data.companions[0]?.documentFile || '',
 
     "Acompanhante 2 Nome Completo": data.companions[1]?.name || '',
     "Acompanhante 2 RG": data.companions[1]?.rg || '',
     "Acompanhante 2 CPF": data.companions[1]?.cpf || '',
     "Acompanhante 2 Email": data.companions[1]?.email || '',
     "Acompanhante 2 Telefone": data.companions[1]?.phone || '',
+    "Acompanhante 2 Documento": data.companions[1]?.documentFile || '',
 
     "Acompanhante 3 Nome Completo": data.companions[2]?.name || '',
     "Acompanhante 3 RG": data.companions[2]?.rg || '',
     "Acompanhante 3 CPF": data.companions[2]?.cpf || '',
     "Acompanhante 3 Email": data.companions[2]?.email || '',
     "Acompanhante 3 Telefone": data.companions[2]?.phone || '',
+    "Acompanhante 3 Documento": data.companions[2]?.documentFile || '',
 
     "Acompanhante 4 Nome Completo": data.companions[3]?.name || '',
     "Acompanhante 4 RG": data.companions[3]?.rg || '',
     "Acompanhante 4 CPF": data.companions[3]?.cpf || '',
     "Acompanhante 4 Email": data.companions[3]?.email || '',
     "Acompanhante 4 Telefone": data.companions[3]?.phone || '',
+    "Acompanhante 4 Documento": data.companions[3]?.documentFile || '',
 
     "Acompanhante 5 Nome Completo": data.companions[4]?.name || '',
     "Acompanhante 5 RG": data.companions[4]?.rg || '',
     "Acompanhante 5 CPF": data.companions[4]?.cpf || '',
     "Acompanhante 5 Email": data.companions[4]?.email || '',
     "Acompanhante 5 Telefone": data.companions[4]?.phone || '',
+    "Acompanhante 5 Documento": data.companions[4]?.documentFile || '',
 
     "Acompanhante 6 Nome Completo": data.companions[5]?.name || '',
     "Acompanhante 6 RG": data.companions[5]?.rg || '',
     "Acompanhante 6 CPF": data.companions[5]?.cpf || '',
     "Acompanhante 6 Email": data.companions[5]?.email || '',
     "Acompanhante 6 Telefone": data.companions[5]?.phone || '',
+    "Acompanhante 6 Documento": data.companions[5]?.documentFile || '',
 
     "Acompanhante 7 Nome Completo": data.companions[6]?.name || '',
     "Acompanhante 7 RG": data.companions[6]?.rg || '',
     "Acompanhante 7 CPF": data.companions[6]?.cpf || '',
     "Acompanhante 7 Email": data.companions[6]?.email || '',
     "Acompanhante 7 Telefone": data.companions[6]?.phone || '',
+    "Acompanhante 7 Documento": data.companions[6]?.documentFile || '',
 
     "Acompanhantes_Resumo": data.companions.length > 0 
       ? data.companions.map((c, i) => `${i+1}: ${c.name} (RG: ${c.rg || '-'}, CPF: ${c.cpf || '-'}, Email: ${c.email || '-'}, Tel: ${c.phone || '-'})`).join(' | ')

@@ -140,6 +140,14 @@ export interface TranslationDict {
   compIndividualText: string;
   compFinishButton: string;
   compErrorAlert: string;
+  compDocUpload: string;
+  compErrorBannerTitle: string;
+  compErrorName: string;
+  compErrorCpf: string;
+  compErrorRg: string;
+  compErrorEmail: string;
+  compErrorPhone: string;
+  compErrorDoc: string;
 
   // Step 6: Success
   successTitle: string;
@@ -296,7 +304,15 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     compIndividualTitle: "Reserva Individual",
     compIndividualText: "Apenas o Titular",
     compFinishButton: "FINALIZAR CHECK-IN",
-    compErrorAlert: "* Preencha os dados de todos os acompanhantes para continuar",
+    compErrorAlert: "* Preencha os dados e anexe o documento de todos os acompanhantes para continuar",
+    compDocUpload: "Documento de Identidade do Acompanhante (RG, CNH ou Passaporte)",
+    compErrorBannerTitle: "Por favor, preencha os campos obrigatórios e anexe o documento dos acompanhantes:",
+    compErrorName: "Nome completo",
+    compErrorCpf: "CPF",
+    compErrorRg: "RG",
+    compErrorEmail: "E-mail",
+    compErrorPhone: "Telefone / WhatsApp",
+    compErrorDoc: "Foto ou PDF do documento de identidade",
 
     successTitle: "CADASTRO REALIZADO!",
     successText: "Os dados foram enviados e as imagens estão sendo processadas no Google Drive.",
@@ -449,7 +465,15 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     compIndividualTitle: "Individual Booking",
     compIndividualText: "Only the Main Guest",
     compFinishButton: "FINISH CHECK-IN",
-    compErrorAlert: "* Fill in all companions' details to proceed",
+    compErrorAlert: "* Fill in all companions' details and attach their documents to proceed",
+    compDocUpload: "Companion's Identity Document (ID, Driver's License or Passport)",
+    compErrorBannerTitle: "Please complete the required fields and attach each companion's ID document:",
+    compErrorName: "Full name",
+    compErrorCpf: "CPF / Tax ID",
+    compErrorRg: "RG / ID Number",
+    compErrorEmail: "E-mail",
+    compErrorPhone: "Phone / WhatsApp",
+    compErrorDoc: "ID document photo or PDF",
 
     successTitle: "CHECK-IN SUBMITTED!",
     successText: "Your details have been submitted and images are being processed in Google Drive.",
@@ -602,7 +626,15 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     compIndividualTitle: "Reserva Individual",
     compIndividualText: "Solo el Titular",
     compFinishButton: "FINALIZAR REGISTRO",
-    compErrorAlert: "* Complete los datos de todos los acompañantes para continuar",
+    compErrorAlert: "* Complete los datos y adjunte el documento de todos los acompañantes para continuar",
+    compDocUpload: "Documento de Identidad del Acompañante (DNI, Licencia o Pasaporte)",
+    compErrorBannerTitle: "Por favor, complete los campos obligatorios y adjunte el documento de los acompañantes:",
+    compErrorName: "Nombre completo",
+    compErrorCpf: "CPF / ID Fiscal",
+    compErrorRg: "RG / Documento",
+    compErrorEmail: "Correo electrónico",
+    compErrorPhone: "Teléfono / WhatsApp",
+    compErrorDoc: "Foto o PDF del documento de identidad",
 
     successTitle: "¡REGISTRO REALIZADO!",
     successText: "Los datos han sido enviados y las imágenes se están procesando en Google Drive.",

@@ -315,6 +315,9 @@ function buildCleanEmailBody(data, fileUrls) {
       
       var telVal = data["Acompanhante " + i + " Telefone"];
       if (isCleanValue(telVal)) details.push("Telefone: " + telVal);
+
+      var docVal = data["Acompanhante " + i + " Documento"];
+      if (isCleanValue(docVal)) details.push("Documento: " + docVal);
       
       companionLines.push("- " + details.join(" | "));
     }

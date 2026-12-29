@@ -64,8 +64,27 @@ const App: React.FC = () => {
     lgpdConsent: false
   });
 
+  interface BalloonItem {
+    id: string;
+    label: string;
+    fieldElementId: string;
+    description?: string;
+  }
+
   const [resErrors, setResErrors] = useState<Record<string, string>>({});
   const [guestErrors, setGuestErrors] = useState<Record<string, string>>({});
+  const [compErrors, setCompErrors] = useState<Record<string, string>>({});
+  const [validationBalloon, setValidationBalloon] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    items: BalloonItem[];
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    items: []
+  });
 
   // Ler parâmetros de URL no carregamento inicial para facilitar preenchimento automático
   useEffect(() => {
@@ -184,32 +203,103 @@ const App: React.FC = () => {
     });
   };
 
-  // Validação explícita da Etapa de Reserva com feedback visual imediato
+  // Validação explícita da Etapa de Consentimento LGPD
+  const handleContinueConsent = () => {
+    if (!formData.lgpdConsent) {
+      setResErrors(prev => ({ ...prev, lgpdConsent: 'Concordância obrigatória' }));
+      setValidationBalloon({
+        isOpen: true,
+        title: '⚠️ Informação Necessária Não Marcada',
+        message: 'Há informação necessária que não foi marcada ou respondida para prosseguir. Por favor, marque a caixa de concordância abaixo:',
+        items: [
+          {
+            id: 'lgpdConsent',
+            label: 'Autorização de Uso dos Dados (LGPD)',
+            fieldElementId: 'field_lgpdConsent',
+            description: 'Marque a caixa para autorizar o uso dos seus dados para a locação/autorização'
+          }
+        ]
+      });
+      const elem = document.getElementById('field_lgpdConsent');
+      if (elem) elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    setResErrors({});
+    setValidationBalloon(prev => ({ ...prev, isOpen: false }));
+    nextStep();
+  };
+
+  // Validação explícita da Etapa de Reserva com feedback visual imediato e balão de alerta
   const handleContinueReservation = () => {
     const errors: Record<string, string> = {};
+    const missingItems: BalloonItem[] = [];
 
     if (!formData.reservation.propertyId) {
       errors.propertyId = t.resErrorProperty;
+      missingItems.push({
+        id: 'propertyId',
+        label: 'Imóvel da Reserva',
+        fieldElementId: 'field_propertyId',
+        description: 'Selecione o flat ou apartamento da sua estadia'
+      });
     }
     if (!formData.reservation.bookingSource) {
       errors.bookingSource = t.resErrorSource;
+      missingItems.push({
+        id: 'bookingSource',
+        label: 'Origem da Reserva (Airbnb, Booking.com, etc.)',
+        fieldElementId: 'field_bookingSource',
+        description: 'Marque onde você efetuou a reserva'
+      });
     }
     if (!formData.reservation.startDate) {
       errors.startDate = t.resErrorCheckin;
+      missingItems.push({
+        id: 'startDate',
+        label: 'Data de Entrada (Check-in)',
+        fieldElementId: 'field_startDate',
+        description: 'Informe o dia de início da sua hospedagem'
+      });
     }
     if (!formData.reservation.endDate) {
       errors.endDate = t.resErrorCheckout;
+      missingItems.push({
+        id: 'endDate',
+        label: 'Data de Saída (Check-out)',
+        fieldElementId: 'field_endDate',
+        description: 'Informe o dia de saída da hospedagem'
+      });
     } else if (formData.reservation.startDate && formData.reservation.endDate <= formData.reservation.startDate) {
       errors.endDate = t.resErrorDateOrder;
+      missingItems.push({
+        id: 'endDate',
+        label: 'Data de Saída Inválida',
+        fieldElementId: 'field_endDate',
+        description: 'A data de saída precisa ser posterior à data de entrada'
+      });
     }
     if (isOtherReason && !formData.reservation.reasonForVisit.trim()) {
       errors.reasonForVisit = t.resErrorReason;
+      missingItems.push({
+        id: 'reasonForVisit',
+        label: 'Motivo da Viagem',
+        fieldElementId: 'field_reasonForVisit',
+        description: 'Digite o motivo da sua visita'
+      });
     }
 
-    if (Object.keys(errors).length > 0) {
+    if (missingItems.length > 0) {
       setResErrors(errors);
-      const firstKey = Object.keys(errors)[0];
-      const elem = document.getElementById(`field_${firstKey}`);
+      setValidationBalloon({
+        isOpen: true,
+        title: '⚠️ Informações Necessárias Pendentes',
+        message: 'Há informações necessárias que não foram marcadas ou respondidas para prosseguir. Os campos foram destacados em vermelho no formulário:',
+        items: missingItems
+      });
+
+      const firstKey = missingItems[0].fieldElementId;
+      const elem = document.getElementById(firstKey);
       if (elem) {
         elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
@@ -217,25 +307,55 @@ const App: React.FC = () => {
     }
 
     setResErrors({});
+    setValidationBalloon(prev => ({ ...prev, isOpen: false }));
     nextStep();
   };
 
-  // Validação explícita da Etapa do Titular
+  // Validação explícita da Etapa do Titular com balão de alerta
   const handleContinueMainGuest = () => {
     const errors: Record<string, string> = {};
+    const missingItems: BalloonItem[] = [];
 
-    if (!formData.mainGuest.fullName.trim()) errors.fullName = t.guestErrorFullName;
-    if (!formData.mainGuest.cpf.trim()) errors.cpf = t.guestErrorCpf;
-    if (!formData.mainGuest.phone.trim()) errors.phone = t.guestErrorPhone;
-    if (!formData.mainGuest.addressZipCode.trim()) errors.addressZipCode = t.guestErrorZip;
-    if (!formData.mainGuest.addressStreet.trim()) errors.addressStreet = t.guestErrorStreet;
-    if (!formData.mainGuest.documentFile) errors.documentFile = t.guestErrorDoc;
-    if (!formData.mainGuest.selfieFile) errors.selfieFile = t.guestErrorSelfie;
+    if (!formData.mainGuest.fullName.trim()) {
+      errors.fullName = t.guestErrorFullName;
+      missingItems.push({ id: 'fullName', label: 'Nome Completo do Titular', fieldElementId: 'field_fullName', description: 'Digite seu nome completo' });
+    }
+    if (!formData.mainGuest.cpf.trim()) {
+      errors.cpf = t.guestErrorCpf;
+      missingItems.push({ id: 'cpf', label: 'CPF do Titular', fieldElementId: 'field_cpf', description: 'Digite o CPF para registro' });
+    }
+    if (!formData.mainGuest.phone.trim()) {
+      errors.phone = t.guestErrorPhone;
+      missingItems.push({ id: 'phone', label: 'Telefone / WhatsApp', fieldElementId: 'field_phone', description: 'Informe seu telefone de contato' });
+    }
+    if (!formData.mainGuest.addressZipCode.trim()) {
+      errors.addressZipCode = t.guestErrorZip;
+      missingItems.push({ id: 'addressZipCode', label: 'CEP do Endereço', fieldElementId: 'field_addressZipCode', description: 'Informe o CEP para localização' });
+    }
+    if (!formData.mainGuest.addressStreet.trim()) {
+      errors.addressStreet = t.guestErrorStreet;
+      missingItems.push({ id: 'addressStreet', label: 'Logradouro (Rua/Avenida) e Número', fieldElementId: 'field_addressStreet', description: 'Informe seu endereço residencial' });
+    }
+    if (!formData.mainGuest.documentFile) {
+      errors.documentFile = t.guestErrorDoc;
+      missingItems.push({ id: 'documentFile', label: 'Foto ou PDF do Documento', fieldElementId: 'field_documentFile', description: 'Anexe seu RG, CNH ou Passaporte' });
+    }
+    if (!formData.mainGuest.selfieFile) {
+      errors.selfieFile = t.guestErrorSelfie;
+      missingItems.push({ id: 'selfieFile', label: 'Selfie de Confirmação', fieldElementId: 'field_selfieFile', description: 'Tire uma foto sua para confirmação facial' });
+    }
 
-    if (Object.keys(errors).length > 0) {
+    if (missingItems.length > 0) {
       setGuestErrors(errors);
-      const firstKey = Object.keys(errors)[0];
-      const elem = document.getElementById(`field_${firstKey}`);
+      setValidationBalloon({
+        isOpen: true,
+        title: '⚠️ Dados do Titular Pendentes',
+        message: 'Há informações necessárias que não foram preenchidas ou anexadas no cadastro do titular. Veja os campos em vermelho:',
+        items: missingItems
+      });
+
+      const firstKey = missingItems[0].fieldElementId;
+      const elem = document.getElementById(firstKey);
       if (elem) {
         elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
@@ -243,6 +363,7 @@ const App: React.FC = () => {
     }
 
     setGuestErrors({});
+    setValidationBalloon(prev => ({ ...prev, isOpen: false }));
     nextStep();
   };
 
@@ -327,26 +448,37 @@ const App: React.FC = () => {
   };
 
   const handleCompanionChange = (index: number, name: string, value: string) => {
-    const newCompanions = [...formData.companions];
-    if (!newCompanions[index]) {
-      newCompanions[index] = { 
-        id: Math.random().toString(), 
-        name: '', 
-        rg: '', 
-        cpf: '', 
-        email: '', 
-        phone: '', 
-        documentNumber: '' 
-      };
+    const errorKey = `comp_${index}_${name}`;
+    if (compErrors[errorKey]) {
+      setCompErrors(prev => {
+        const next = { ...prev };
+        delete next[errorKey];
+        return next;
+      });
     }
-    newCompanions[index] = { ...newCompanions[index], [name]: value };
-    // Mapeamento de compatibilidade para documentNumber
-    if (name === 'cpf') {
-      newCompanions[index].documentNumber = value;
-    } else if (name === 'rg' && !newCompanions[index].cpf) {
-      newCompanions[index].documentNumber = value;
-    }
-    setFormData(prev => ({ ...prev, companions: newCompanions }));
+
+    setFormData(prev => {
+      const newCompanions = [...prev.companions];
+      if (!newCompanions[index]) {
+        newCompanions[index] = { 
+          id: Math.random().toString(), 
+          name: '', 
+          rg: '', 
+          cpf: '', 
+          email: '', 
+          phone: '', 
+          documentNumber: '' 
+        };
+      }
+      newCompanions[index] = { ...newCompanions[index], [name]: value };
+      // Mapeamento de compatibilidade para documentNumber
+      if (name === 'cpf') {
+        newCompanions[index].documentNumber = value;
+      } else if (name === 'rg' && !newCompanions[index].cpf) {
+        newCompanions[index].documentNumber = value;
+      }
+      return { ...prev, companions: newCompanions };
+    });
   };
 
   const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => (base64: string) => {
@@ -360,13 +492,118 @@ const App: React.FC = () => {
     }
     else if (role === 'pet') setFormData(prev => ({ ...prev, pet: { ...prev.pet, vaccineFile: base64 } }));
     else if (index !== undefined) {
-      const newCompanions = [...formData.companions];
-      newCompanions[index] = { ...newCompanions[index], documentFile: base64 };
-      setFormData(prev => ({ ...prev, companions: newCompanions }));
+      const errorKey = `comp_${index}_documentFile`;
+      setCompErrors(prev => {
+        if (!prev[errorKey]) return prev;
+        const next = { ...prev };
+        delete next[errorKey];
+        return next;
+      });
+      setFormData(prev => {
+        const newCompanions = [...prev.companions];
+        if (!newCompanions[index]) {
+          newCompanions[index] = {
+            id: Math.random().toString(),
+            name: '',
+            rg: '',
+            cpf: '',
+            email: '',
+            phone: '',
+            documentNumber: ''
+          };
+        }
+        newCompanions[index] = { ...newCompanions[index], documentFile: base64 };
+        return { ...prev, companions: newCompanions };
+      });
     }
   };
 
   const finalizeProcess = async () => {
+    // Validação explícita dos acompanhantes (incluindo documento de identidade)
+    if (formData.reservation.guestCount > 1) {
+      const errors: Record<string, string> = {};
+      const missingItems: BalloonItem[] = [];
+
+      for (let i = 0; i < formData.reservation.guestCount - 1; i++) {
+        const companion = formData.companions[i];
+        const guestLabel = `${t.compGuestLabel} ${i + 2}`;
+
+        if (!companion?.name?.trim()) {
+          errors[`comp_${i}_name`] = t.compErrorName;
+          missingItems.push({
+            id: `comp_${i}_name`,
+            label: `${guestLabel}: ${t.compErrorName}`,
+            fieldElementId: `field_comp_${i}_name`,
+            description: 'Informe o nome completo do acompanhante'
+          });
+        }
+        if (!companion?.cpf?.trim()) {
+          errors[`comp_${i}_cpf`] = t.compErrorCpf;
+          missingItems.push({
+            id: `comp_${i}_cpf`,
+            label: `${guestLabel}: ${t.compErrorCpf}`,
+            fieldElementId: `field_comp_${i}_cpf`,
+            description: 'Informe o CPF ou documento fiscal'
+          });
+        }
+        if (!companion?.rg?.trim()) {
+          errors[`comp_${i}_rg`] = t.compErrorRg;
+          missingItems.push({
+            id: `comp_${i}_rg`,
+            label: `${guestLabel}: ${t.compErrorRg}`,
+            fieldElementId: `field_comp_${i}_rg`,
+            description: 'Informe o RG ou documento de identidade'
+          });
+        }
+        if (!companion?.email?.trim()) {
+          errors[`comp_${i}_email`] = t.compErrorEmail;
+          missingItems.push({
+            id: `comp_${i}_email`,
+            label: `${guestLabel}: ${t.compErrorEmail}`,
+            fieldElementId: `field_comp_${i}_email`,
+            description: 'Informe o e-mail do acompanhante'
+          });
+        }
+        if (!companion?.phone?.trim()) {
+          errors[`comp_${i}_phone`] = t.compErrorPhone;
+          missingItems.push({
+            id: `comp_${i}_phone`,
+            label: `${guestLabel}: ${t.compErrorPhone}`,
+            fieldElementId: `field_comp_${i}_phone`,
+            description: 'Informe o telefone ou WhatsApp'
+          });
+        }
+        if (!companion?.documentFile) {
+          errors[`comp_${i}_documentFile`] = t.compErrorDoc;
+          missingItems.push({
+            id: `comp_${i}_documentFile`,
+            label: `${guestLabel}: ${t.compErrorDoc}`,
+            fieldElementId: `field_comp_${i}_documentFile`,
+            description: 'Anexe a foto ou PDF do documento de identidade'
+          });
+        }
+      }
+
+      if (missingItems.length > 0) {
+        setCompErrors(errors);
+        setValidationBalloon({
+          isOpen: true,
+          title: '⚠️ Dados e Documentos dos Acompanhantes Pendentes',
+          message: 'Há informações ou documentos obrigatórios dos acompanhantes que não foram preenchidos ou anexados. Veja os campos destacados em vermelho:',
+          items: missingItems
+        });
+
+        const firstElem = document.getElementById(missingItems[0].fieldElementId);
+        if (firstElem) {
+          firstElem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
+      setCompErrors({});
+      setValidationBalloon(prev => ({ ...prev, isOpen: false }));
+    }
+
     setLoading(true);
     try {
       // Garantir que enviamos apenas a quantidade correta de acompanhantes baseada no guestCount
@@ -375,12 +612,38 @@ const App: React.FC = () => {
       
       const success = await saveToGoogleSheets(dataToSave);
       if (success) {
-        localStorage.setItem('last_successful_submission', JSON.stringify(dataToSave));
+        try {
+          localStorage.setItem('last_successful_submission', JSON.stringify(dataToSave));
+        } catch (storageErr) {
+          // Caso os anexos ultrapassem o limite do localStorage, salva resumo sem os arquivos pesados
+          try {
+            const lightweightCopy: FullFormData = {
+              ...dataToSave,
+              mainGuest: { ...dataToSave.mainGuest, documentFile: undefined, selfieFile: undefined },
+              pet: { ...dataToSave.pet, vaccineFile: undefined },
+              companions: dataToSave.companions.map(c => ({ ...c, documentFile: undefined }))
+            };
+            localStorage.setItem('last_successful_submission', JSON.stringify(lightweightCopy));
+          } catch {
+            // Ignora falha de cache local sem impedir a confirmação do check-in
+          }
+        }
         setStep(FormStep.SUCCESS);
+      } else {
+        setValidationBalloon({
+          isOpen: true,
+          title: '⚠️ Erro ao Enviar Check-in',
+          message: 'Não foi possível salvar os dados agora. Verifique sua conexão e tente novamente.',
+          items: []
+        });
       }
-      else alert("Erro ao salvar. Tente novamente.");
     } catch (error) {
-      alert("Erro de conexão.");
+      setValidationBalloon({
+        isOpen: true,
+        title: '⚠️ Erro de Conexão',
+        message: 'Ocorreu um erro de conexão ao enviar o formulário. Tente novamente em instantes.',
+        items: []
+      });
     } finally {
       setLoading(false);
     }
@@ -468,6 +731,17 @@ const App: React.FC = () => {
           </div>
 
           <div className="text-[10px] font-bold text-slate-400 text-right uppercase hidden xs:block">{t.creci}</div>
+          <a 
+            href="/Autorizacao_Sun_Square_1208A.pdf" 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10px] uppercase rounded-xl shadow-xs transition-all cursor-pointer"
+            title="Visualizar Relatório de Autorização Sun Square (Flat 1208A)"
+          >
+            <i className="fas fa-file-pdf"></i>
+            <span className="hidden sm:inline">Relatório 1208A</span>
+            <span className="sm:hidden">1208A</span>
+          </a>
           <button 
             onClick={() => setShowAdmin(true)} 
             className="p-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
@@ -496,11 +770,48 @@ const App: React.FC = () => {
               <p className="text-slate-500 text-sm leading-relaxed">
                 {t.consentDesc}
               </p>
-              <label className="flex items-center gap-4 p-5 bg-blue-50 rounded-2xl border border-blue-100 cursor-pointer text-left">
-                <input type="checkbox" checked={formData.lgpdConsent} onChange={(e) => setFormData(prev => ({ ...prev, lgpdConsent: e.target.checked }))} className="w-6 h-6 rounded text-blue-600" />
-                <span className="text-xs font-bold text-blue-900 uppercase">{t.consentCheck}</span>
+              <label 
+                id="field_lgpdConsent"
+                className={`flex items-center gap-4 p-5 rounded-2xl border cursor-pointer text-left transition-all ${
+                  resErrors.lgpdConsent 
+                    ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' 
+                    : 'bg-blue-50 border-blue-100 hover:border-blue-200'
+                }`}
+              >
+                <input 
+                  type="checkbox" 
+                  checked={formData.lgpdConsent} 
+                  onChange={(e) => {
+                    setFormData(prev => ({ ...prev, lgpdConsent: e.target.checked }));
+                    if (resErrors.lgpdConsent) {
+                      setResErrors(prev => {
+                        const next = { ...prev };
+                        delete next.lgpdConsent;
+                        return next;
+                      });
+                    }
+                  }} 
+                  className="w-6 h-6 rounded text-blue-600 cursor-pointer" 
+                />
+                <div className="flex-1">
+                  <span className={`text-xs font-bold uppercase block ${resErrors.lgpdConsent ? 'text-red-900 font-black' : 'text-blue-900'}`}>
+                    {t.consentCheck}
+                  </span>
+                  {resErrors.lgpdConsent && (
+                    <span className="text-[10px] font-black text-red-600 mt-1 flex items-center gap-1">
+                      <i className="fas fa-exclamation-triangle"></i> Informação obrigatória não marcada
+                    </span>
+                  )}
+                </div>
               </label>
-              <button onClick={nextStep} disabled={!formData.lgpdConsent} className="w-full py-5 bg-blue-600 text-white font-black rounded-2xl shadow-lg disabled:opacity-30">{t.consentButton}</button>
+              <button 
+                type="button"
+                onClick={handleContinueConsent} 
+                className="w-full py-5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black rounded-2xl shadow-xl shadow-blue-200/50 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <span>{t.consentButton}</span>
+                <i className="fas fa-arrow-right text-sm"></i>
+              </button>
             </div>
           )}
 
@@ -512,17 +823,17 @@ const App: React.FC = () => {
                   id="field_propertyId"
                   className={`p-4 rounded-2xl border transition-all mb-2 ${
                     resErrors.propertyId 
-                      ? 'bg-red-50 border-red-300 ring-2 ring-red-200' 
+                      ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' 
                       : 'bg-blue-50 border-blue-100'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <label className={`text-[10px] font-black uppercase mb-1 block tracking-widest ${resErrors.propertyId ? 'text-red-600' : 'text-blue-600'}`}>
+                    <label className={`text-[10px] font-black uppercase mb-1 block tracking-widest ${resErrors.propertyId ? 'text-red-700' : 'text-blue-600'}`}>
                       {t.resPropertyLabel} *
                     </label>
                     {resErrors.propertyId && (
-                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
-                        <i className="fas fa-exclamation-circle"></i> {resErrors.propertyId}
+                      <span className="text-[10px] font-black text-white bg-red-600 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                        <i className="fas fa-exclamation-triangle text-[9px]"></i> {resErrors.propertyId}
                       </span>
                     )}
                   </div>
@@ -532,7 +843,7 @@ const App: React.FC = () => {
                     value={formData.reservation.propertyId} 
                     onChange={handleReservationChange} 
                     className={`bg-transparent border-none p-0 focus:ring-0 font-black text-sm w-full cursor-pointer uppercase ${
-                      resErrors.propertyId ? 'text-red-800' : 'text-blue-800'
+                      resErrors.propertyId ? 'text-red-900 font-black' : 'text-blue-800'
                     }`}
                   >
                     <option value="" disabled>{t.resPropertyPlaceholder}</option>
@@ -558,17 +869,17 @@ const App: React.FC = () => {
 
                 <div 
                   id="field_bookingSource"
-                  className={`space-y-2 p-3 rounded-2xl transition-all ${
-                    resErrors.bookingSource ? 'bg-red-50/70 border border-red-300 ring-2 ring-red-100' : ''
+                  className={`space-y-2 p-4 rounded-2xl transition-all ${
+                    resErrors.bookingSource ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' : 'bg-slate-50/60 border border-slate-100'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <label className={`text-[10px] font-bold uppercase tracking-widest ml-1 ${resErrors.bookingSource ? 'text-red-600' : 'text-slate-400'}`}>
+                    <label className={`text-[10px] font-black uppercase tracking-widest ml-1 ${resErrors.bookingSource ? 'text-red-700' : 'text-slate-500'}`}>
                       {t.resSourceLabel} *
                     </label>
                     {resErrors.bookingSource && (
-                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
-                        <i className="fas fa-exclamation-circle"></i> {resErrors.bookingSource}
+                      <span className="text-[10px] font-black text-white bg-red-600 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                        <i className="fas fa-exclamation-triangle text-[9px]"></i> {resErrors.bookingSource}
                       </span>
                     )}
                   </div>
@@ -592,7 +903,7 @@ const App: React.FC = () => {
                           formData.reservation.bookingSource === opt 
                             ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm' 
                             : resErrors.bookingSource
-                              ? 'border-red-200 bg-white text-slate-600 hover:border-red-300'
+                              ? 'border-red-400 bg-white text-red-900 hover:border-red-500 font-black'
                               : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
                         }`}
                       >
@@ -612,14 +923,19 @@ const App: React.FC = () => {
                   </div>
                 )}
 
-                <div id="field_reasonForVisit" className="space-y-2">
+                <div 
+                  id="field_reasonForVisit" 
+                  className={`space-y-2 p-3 rounded-2xl transition-all ${
+                    resErrors.reasonForVisit ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' : ''
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <label className={`text-[10px] font-bold uppercase tracking-widest ml-1 ${resErrors.reasonForVisit ? 'text-red-600' : 'text-slate-400'}`}>
+                    <label className={`text-[10px] font-black uppercase tracking-widest ml-1 ${resErrors.reasonForVisit ? 'text-red-700' : 'text-slate-500'}`}>
                       {t.resReasonLabel} *
                     </label>
                     {resErrors.reasonForVisit && (
-                      <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
-                        <i className="fas fa-exclamation-circle"></i> {resErrors.reasonForVisit}
+                      <span className="text-[10px] font-black text-white bg-red-600 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                        <i className="fas fa-exclamation-triangle text-[9px]"></i> {resErrors.reasonForVisit}
                       </span>
                     )}
                   </div>
@@ -692,9 +1008,14 @@ const App: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                  <div id="field_startDate" className="space-y-1">
+                  <div 
+                    id="field_startDate" 
+                    className={`space-y-1 p-2 rounded-2xl transition-all ${
+                      resErrors.startDate ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' : ''
+                    }`}
+                  >
                     <div className="flex items-center justify-between">
-                      <label className={`text-[10px] font-bold uppercase ml-1 ${resErrors.startDate ? 'text-red-600 font-black' : 'text-slate-400'}`}>
+                      <label className={`text-[10px] font-black uppercase ml-1 ${resErrors.startDate ? 'text-red-700' : 'text-slate-500'}`}>
                         {t.resCheckinLabel} *
                       </label>
                     </div>
@@ -705,19 +1026,24 @@ const App: React.FC = () => {
                       onChange={handleReservationChange} 
                       className={`w-full px-4 py-3 border rounded-xl font-bold outline-none transition-all ${
                         resErrors.startDate 
-                          ? 'bg-red-50 border-red-400 text-red-900 ring-2 ring-red-100' 
+                          ? 'bg-red-100/60 border-red-500 text-red-950 font-black' 
                           : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500'
                       }`} 
                     />
                     {resErrors.startDate && (
-                      <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1">
+                      <p className="text-[10px] font-black text-red-600 ml-1 flex items-center gap-1">
                         <i className="fas fa-exclamation-circle"></i> {resErrors.startDate}
                       </p>
                     )}
                   </div>
-                  <div id="field_endDate" className="space-y-1">
+                  <div 
+                    id="field_endDate" 
+                    className={`space-y-1 p-2 rounded-2xl transition-all ${
+                      resErrors.endDate ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse' : ''
+                    }`}
+                  >
                     <div className="flex items-center justify-between">
-                      <label className={`text-[10px] font-bold uppercase ml-1 ${resErrors.endDate ? 'text-red-600 font-black' : 'text-slate-400'}`}>
+                      <label className={`text-[10px] font-black uppercase ml-1 ${resErrors.endDate ? 'text-red-700' : 'text-slate-500'}`}>
                         {t.resCheckoutLabel} *
                       </label>
                     </div>
@@ -728,12 +1054,12 @@ const App: React.FC = () => {
                       onChange={handleReservationChange} 
                       className={`w-full px-4 py-3 border rounded-xl font-bold outline-none transition-all ${
                         resErrors.endDate 
-                          ? 'bg-red-50 border-red-400 text-red-900 ring-2 ring-red-100' 
+                          ? 'bg-red-100/60 border-red-500 text-red-950 font-black' 
                           : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-blue-500'
                       }`} 
                     />
                     {resErrors.endDate && (
-                      <p className="text-[10px] font-bold text-red-500 ml-1 flex items-center gap-1">
+                      <p className="text-[10px] font-black text-red-600 ml-1 flex items-center gap-1">
                         <i className="fas fa-exclamation-circle"></i> {resErrors.endDate}
                       </p>
                     )}
@@ -1031,7 +1357,7 @@ const App: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                   <div id="field_documentFile" className={`p-1 rounded-2xl transition-all ${guestErrors.documentFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
-                    <FileUpload id="doc_main" label={t.guestDocUpload} onFileSelect={handleUpload('main')} lang={lang} />
+                    <FileUpload id="doc_main" label={t.guestDocUpload} value={formData.mainGuest.documentFile} hasError={!!guestErrors.documentFile} onFileSelect={handleUpload('main')} lang={lang} />
                     {guestErrors.documentFile && <p className="text-[10px] font-bold text-red-500 mt-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {guestErrors.documentFile}</p>}
                   </div>
                   <div id="field_selfieFile" className={`p-1 rounded-2xl transition-all ${guestErrors.selfieFile ? 'border-2 border-red-400 bg-red-50/40 p-2' : ''}`}>
@@ -1187,7 +1513,7 @@ const App: React.FC = () => {
                     <input name="name" value={formData.pet.name} onChange={handlePetChange} placeholder={t.petNamePlaceholder} className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-bold uppercase" />
                     <input name="breed" value={formData.pet.breed} onChange={handlePetChange} placeholder={t.petBreedPlaceholder} className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-bold uppercase" />
                   </div>
-                  <FileUpload id="pet_vac" label={t.petVaccineLabel} onFileSelect={handleUpload('pet')} lang={lang} />
+                  <FileUpload id="pet_vac" label={t.petVaccineLabel} value={formData.pet.vaccineFile} onFileSelect={handleUpload('pet')} lang={lang} />
                 </div>
               )}
 
@@ -1212,69 +1538,126 @@ const App: React.FC = () => {
 
               {formData.reservation.guestCount > 1 ? (
                 <div className="space-y-6">
-                  {Array.from({ length: formData.reservation.guestCount - 1 }).map((_, idx) => (
-                    <div key={idx} className="p-5 bg-slate-50 rounded-3xl border-2 border-slate-100 space-y-4 relative overflow-hidden">
-                      <div className="absolute top-0 left-0 bg-blue-600 text-white text-[9px] font-black px-3 py-1 rounded-br-xl uppercase">
-                        {t.compGuestLabel} {idx + 2}
-                      </div>
-                      <div className="pt-4 grid gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[9px] font-black text-slate-400 uppercase ml-1">{t.guestFullName}</label>
-                          <input 
-                            placeholder={t.guestFullName} 
-                            value={formData.companions[idx]?.name || ''} 
-                            onChange={(e) => handleCompanionChange(idx, 'name', e.target.value)} 
-                            className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold uppercase focus:ring-2 focus:ring-blue-100 outline-none placeholder:text-slate-300" 
-                          />
+                  {Array.from({ length: formData.reservation.guestCount - 1 }).map((_, idx) => {
+                    const nameErr = compErrors[`comp_${idx}_name`];
+                    const cpfErr = compErrors[`comp_${idx}_cpf`];
+                    const rgErr = compErrors[`comp_${idx}_rg`];
+                    const emailErr = compErrors[`comp_${idx}_email`];
+                    const phoneErr = compErrors[`comp_${idx}_phone`];
+                    const docErr = compErrors[`comp_${idx}_documentFile`];
+
+                    return (
+                      <div key={idx} className="p-5 bg-slate-50 rounded-3xl border-2 border-slate-100 space-y-4 relative overflow-hidden">
+                        <div className="absolute top-0 left-0 bg-blue-600 text-white text-[9px] font-black px-3 py-1 rounded-br-xl uppercase">
+                          {t.compGuestLabel} {idx + 2}
                         </div>
-                        
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase ml-1">{t.guestCpf}</label>
+                        <div className="pt-4 grid gap-3">
+                          <div id={`field_comp_${idx}_name`} className="space-y-1">
+                            <label className={`text-[9px] font-black uppercase ml-1 ${nameErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestFullName} *</label>
                             <input 
-                              placeholder={t.guestCpf} 
-                              value={formData.companions[idx]?.cpf || ''} 
-                              onChange={(e) => handleCompanionChange(idx, 'cpf', e.target.value)} 
-                              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-blue-100 outline-none placeholder:text-slate-300" 
+                              placeholder={`${t.guestFullName} *`} 
+                              value={formData.companions[idx]?.name || ''} 
+                              onChange={(e) => handleCompanionChange(idx, 'name', e.target.value)} 
+                              className={`w-full px-4 py-2.5 border rounded-xl text-xs font-bold uppercase focus:ring-2 outline-none placeholder:text-slate-300 transition-all ${
+                                nameErr
+                                  ? 'bg-red-50 border-2 border-red-500 ring-2 ring-red-200 text-red-900'
+                                  : 'bg-white border-slate-200 focus:ring-blue-100'
+                              }`} 
                             />
+                            {nameErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {nameErr}</p>}
                           </div>
                           
-                          <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase ml-1">{t.guestRg}</label>
-                            <input 
-                              placeholder={t.guestRg} 
-                              value={formData.companions[idx]?.rg || ''} 
-                              onChange={(e) => handleCompanionChange(idx, 'rg', e.target.value)} 
-                              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold uppercase focus:ring-2 focus:ring-blue-100 outline-none placeholder:text-slate-300" 
-                            />
+                          <div className="grid grid-cols-2 gap-3">
+                            <div id={`field_comp_${idx}_cpf`} className="space-y-1">
+                              <label className={`text-[9px] font-black uppercase ml-1 ${cpfErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestCpf} *</label>
+                              <input 
+                                placeholder={`${t.guestCpf} *`} 
+                                value={formData.companions[idx]?.cpf || ''} 
+                                onChange={(e) => handleCompanionChange(idx, 'cpf', e.target.value)} 
+                                className={`w-full px-4 py-2.5 border rounded-xl text-xs font-bold focus:ring-2 outline-none placeholder:text-slate-300 transition-all ${
+                                  cpfErr
+                                    ? 'bg-red-50 border-2 border-red-500 ring-2 ring-red-200 text-red-900'
+                                    : 'bg-white border-slate-200 focus:ring-blue-100'
+                                }`} 
+                              />
+                              {cpfErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {cpfErr}</p>}
+                            </div>
+                            
+                            <div id={`field_comp_${idx}_rg`} className="space-y-1">
+                              <label className={`text-[9px] font-black uppercase ml-1 ${rgErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestRg} *</label>
+                              <input 
+                                placeholder={`${t.guestRg} *`} 
+                                value={formData.companions[idx]?.rg || ''} 
+                                onChange={(e) => handleCompanionChange(idx, 'rg', e.target.value)} 
+                                className={`w-full px-4 py-2.5 border rounded-xl text-xs font-bold uppercase focus:ring-2 outline-none placeholder:text-slate-300 transition-all ${
+                                  rgErr
+                                    ? 'bg-red-50 border-2 border-red-500 ring-2 ring-red-200 text-red-900'
+                                    : 'bg-white border-slate-200 focus:ring-blue-100'
+                                }`} 
+                              />
+                              {rgErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {rgErr}</p>}
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase ml-1">{t.guestEmail}</label>
-                            <input 
-                              type="email"
-                              placeholder={t.guestEmail} 
-                              value={formData.companions[idx]?.email || ''} 
-                              onChange={(e) => handleCompanionChange(idx, 'email', e.target.value)} 
-                              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-blue-100 outline-none placeholder:text-slate-300" 
-                            />
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div id={`field_comp_${idx}_email`} className="space-y-1">
+                              <label className={`text-[9px] font-black uppercase ml-1 ${emailErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestEmail} *</label>
+                              <input 
+                                type="email"
+                                placeholder={`${t.guestEmail} *`} 
+                                value={formData.companions[idx]?.email || ''} 
+                                onChange={(e) => handleCompanionChange(idx, 'email', e.target.value)} 
+                                className={`w-full px-4 py-2.5 border rounded-xl text-xs font-bold focus:ring-2 outline-none placeholder:text-slate-300 transition-all ${
+                                  emailErr
+                                    ? 'bg-red-50 border-2 border-red-500 ring-2 ring-red-200 text-red-900'
+                                    : 'bg-white border-slate-200 focus:ring-blue-100'
+                                }`} 
+                              />
+                              {emailErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {emailErr}</p>}
+                            </div>
+
+                            <div id={`field_comp_${idx}_phone`} className="space-y-1">
+                              <label className={`text-[9px] font-black uppercase ml-1 ${phoneErr ? 'text-red-600' : 'text-slate-400'}`}>{t.guestPhone} *</label>
+                              <input 
+                                placeholder={`${t.guestPhone} *`} 
+                                value={formData.companions[idx]?.phone || ''} 
+                                onChange={(e) => handleCompanionChange(idx, 'phone', e.target.value)} 
+                                className={`w-full px-4 py-2.5 border rounded-xl text-xs font-bold focus:ring-2 outline-none placeholder:text-slate-300 transition-all ${
+                                  phoneErr
+                                    ? 'bg-red-50 border-2 border-red-500 ring-2 ring-red-200 text-red-900'
+                                    : 'bg-white border-slate-200 focus:ring-blue-100'
+                                }`} 
+                              />
+                              {phoneErr && <p className="text-[10px] font-bold text-red-600 ml-1 flex items-center gap-1"><i className="fas fa-exclamation-circle"></i> {phoneErr}</p>}
+                            </div>
                           </div>
 
-                          <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase ml-1">{t.guestPhone}</label>
-                            <input 
-                              placeholder={t.guestPhone} 
-                              value={formData.companions[idx]?.phone || ''} 
-                              onChange={(e) => handleCompanionChange(idx, 'phone', e.target.value)} 
-                              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-blue-100 outline-none placeholder:text-slate-300" 
+                          <div
+                            id={`field_comp_${idx}_documentFile`}
+                            className={`p-3 rounded-2xl transition-all mt-1 ${
+                              docErr
+                                ? 'bg-red-50/95 border-2 border-red-500 ring-4 ring-red-200 animate-pulse'
+                                : 'bg-white border border-slate-200'
+                            }`}
+                          >
+                            <FileUpload
+                              id={`doc_comp_${idx}`}
+                              label={`${t.compDocUpload} *`}
+                              value={formData.companions[idx]?.documentFile}
+                              hasError={!!docErr}
+                              onFileSelect={handleUpload('companion', idx)}
+                              lang={lang}
                             />
+                            {docErr && (
+                              <p className="text-[10px] font-black text-red-600 mt-1.5 flex items-center gap-1">
+                                <i className="fas fa-exclamation-circle"></i> {docErr}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="py-12 text-center text-slate-400 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
@@ -1283,15 +1666,39 @@ const App: React.FC = () => {
                 </div>
               )}
 
+              {Object.keys(compErrors).length > 0 && (
+                <div className="p-4 bg-red-50 border-2 border-red-200 rounded-2xl text-red-800 animate-in fade-in duration-200 shadow-sm space-y-2">
+                  <div className="flex items-center gap-2 font-black text-xs uppercase text-red-800">
+                    <i className="fas fa-exclamation-circle text-red-500 text-base animate-pulse"></i>
+                    <span>{t.compErrorBannerTitle}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {Object.entries(compErrors).map(([key, msg]) => {
+                      const match = key.match(/^comp_(\d+)_/);
+                      const guestNum = match ? parseInt(match[1], 10) + 2 : '';
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => document.getElementById(`field_${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                          className="px-3 py-1.5 bg-white border border-red-200 rounded-xl text-[11px] font-bold text-red-700 hover:bg-red-100 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                        >
+                          <i className="fas fa-exclamation text-[10px]"></i>
+                          {guestNum ? `${t.compGuestLabel} ${guestNum}: ` : ''}{msg}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-4 pt-4">
-                <button onClick={prevStep} className="flex-1 py-4 bg-slate-100 font-bold rounded-2xl text-slate-600">{t.back}</button>
+                <button type="button" onClick={prevStep} className="flex-1 py-4 bg-slate-100 hover:bg-slate-200 font-bold rounded-2xl text-slate-600 cursor-pointer">{t.back}</button>
                 <button 
+                  type="button"
                   onClick={finalizeProcess} 
-                  disabled={loading || (formData.reservation.guestCount > 1 && Array.from({ length: formData.reservation.guestCount - 1 }).some((_, i) => {
-                    const companion = formData.companions[i];
-                    return !companion?.name || !companion?.rg || !companion?.cpf || !companion?.email || !companion?.phone;
-                  }))} 
-                  className="flex-[2] py-4 bg-emerald-600 text-white font-black rounded-2xl shadow-xl shadow-emerald-100 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-30"
+                  disabled={loading} 
+                  className="flex-[2] py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-2xl shadow-xl shadow-emerald-100 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
                 >
                   {loading ? <i className="fas fa-spinner fa-spin text-xl"></i> : <i className="fas fa-check-circle text-xl"></i>}
                   {loading ? t.processing : t.compFinishButton}
@@ -1300,7 +1707,7 @@ const App: React.FC = () => {
               
               {formData.reservation.guestCount > 1 && Array.from({ length: formData.reservation.guestCount - 1 }).some((_, i) => {
                 const companion = formData.companions[i];
-                return !companion?.name || !companion?.rg || !companion?.cpf || !companion?.email || !companion?.phone;
+                return !companion?.name || !companion?.rg || !companion?.cpf || !companion?.email || !companion?.phone || !companion?.documentFile;
               }) && (
                 <p className="text-[10px] text-red-500 font-black text-center uppercase animate-pulse">
                   {t.compErrorAlert}
@@ -1354,6 +1761,129 @@ const App: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      {/* Balão Avisando Informações Necessárias Pendentes */}
+      {validationBalloon.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div 
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border-2 border-red-500 overflow-hidden animate-in zoom-in-95 duration-200"
+            role="alert"
+          >
+            {/* Cabeçalho do Balão */}
+            <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 p-5 text-white flex items-center justify-between shadow-md">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center text-xl shadow-inner">
+                  <i className="fas fa-exclamation-triangle animate-bounce"></i>
+                </div>
+                <div>
+                  <span className="text-[9px] font-black tracking-widest uppercase bg-white/20 px-2 py-0.5 rounded-full inline-block mb-0.5">
+                    Aviso do Sistema
+                  </span>
+                  <h3 className="text-sm sm:text-base font-black leading-tight">
+                    {validationBalloon.title}
+                  </h3>
+                </div>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setValidationBalloon(prev => ({ ...prev, isOpen: false }))}
+                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors text-white font-black cursor-pointer"
+                title="Fechar balão"
+              >
+                <i className="fas fa-times text-sm"></i>
+              </button>
+            </div>
+
+            {/* Conteúdo do Balão */}
+            <div className="p-6 space-y-4">
+              <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0 text-base font-bold">
+                  <i className="fas fa-info-circle"></i>
+                </div>
+                <div>
+                  <p className="text-xs font-black text-red-950 uppercase tracking-wide">
+                    Ação necessária para prosseguir:
+                  </p>
+                  <p className="text-xs font-bold text-red-800 leading-relaxed mt-0.5">
+                    {validationBalloon.message}
+                  </p>
+                </div>
+              </div>
+
+              {/* Lista dos campos pendentes */}
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                  Clique no item para ir diretamente ao campo:
+                </p>
+                {validationBalloon.items.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setValidationBalloon(prev => ({ ...prev, isOpen: false }));
+                      const elem = document.getElementById(item.fieldElementId);
+                      if (elem) {
+                        elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        const input = elem.querySelector('input, select, textarea, button') as HTMLElement | null;
+                        if (input) input.focus();
+                      }
+                    }}
+                    className="w-full p-3.5 bg-red-50/70 hover:bg-red-100 border border-red-200 hover:border-red-400 rounded-2xl flex items-center justify-between text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-full bg-red-600 text-white text-[11px] font-black flex items-center justify-center flex-shrink-0 shadow-xs">
+                        {index + 1}
+                      </span>
+                      <div>
+                        <span className="text-xs font-black text-red-950 group-hover:underline block">
+                          {item.label}
+                        </span>
+                        {item.description && (
+                          <span className="text-[10px] text-red-700 font-medium block">
+                            {item.description}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-red-700 bg-white px-2.5 py-1 rounded-xl border border-red-200 flex items-center gap-1 group-hover:bg-red-600 group-hover:text-white transition-colors flex-shrink-0 ml-2">
+                      Preencher <i className="fas fa-arrow-right text-[8px]"></i>
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Botões de Ação do Balão */}
+              <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setValidationBalloon(prev => ({ ...prev, isOpen: false }));
+                    if (validationBalloon.items.length > 0) {
+                      const firstElem = document.getElementById(validationBalloon.items[0].fieldElementId);
+                      if (firstElem) {
+                        firstElem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        const input = firstElem.querySelector('input, select, textarea, button') as HTMLElement | null;
+                        if (input) input.focus();
+                      }
+                    }
+                  }}
+                  className="flex-1 py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-lg shadow-red-200 flex items-center justify-center gap-2 cursor-pointer transition-all"
+                >
+                  <i className="fas fa-edit"></i>
+                  Preencher Campos Destacados
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setValidationBalloon(prev => ({ ...prev, isOpen: false }))}
+                  className="py-3.5 px-6 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs uppercase rounded-2xl transition-all cursor-pointer"
+                >
+                  Entendi
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

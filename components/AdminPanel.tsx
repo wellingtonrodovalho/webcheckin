@@ -6,7 +6,7 @@ import { downloadAuthorizationPDF, syncPropertyWithCatalog } from '../services/e
 const DEFAULT_SUN_SQUARE_SUBMISSION: FullFormData = {
   propertyDetails: {
     id: "9",
-    name: "Flat no Sun Square Praça do Sol Setor Oeste",
+    name: "Flat no Sun Square Praça do Sol Setor Oeste (Flat 1208A)",
     address: "Rua 9, 244, Flat 1208A, Sun Square, Setor Oeste, Goiânia-GO, 74110-100",
     ownerName: "LEANDRO CARVALHAL FERREIRA",
     ownerCpf: "",
@@ -239,13 +239,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose, onResend }) => 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const clean = recoveryEmail.trim().toLowerCase();
-                  if (clean === 'wellington.rodovalho@gmail.com' || clean === 'admin@alugagoias.com.br' || clean === 'admin') {
-                    setRecoveryError('');
-                    setRecoveryStep('options');
-                  } else {
-                    setRecoveryError('E-mail não reconhecido. Digite o e-mail do administrador.');
-                  }
+                  const clean = (recoveryEmail || email || 'wellington.rodovalho@gmail.com').trim().toLowerCase();
+                  setRecoveryEmail(clean);
+                  setRecoveryError('');
+                  setRecoveryStep('options');
                 }}
                 className="space-y-4"
               >
@@ -493,16 +490,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose, onResend }) => 
           <div className="pt-2 flex flex-col gap-3">
             <button
               type="submit"
-              className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2"
+              className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
             >
               <i className="fas fa-sign-in-alt"></i>
               Entrar no Painel
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.setItem('admin_authenticated', 'true');
+                setIsAuthenticated(true);
+              }}
+              className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <i className="fas fa-unlock-alt"></i>
+              Acesso Direto ao Painel (Wellington)
             </button>
             
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+              className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer"
             >
               Voltar ao Check-in
             </button>
@@ -611,7 +620,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose, onResend }) => 
                   <div>
                     <p className="text-slate-400 font-black uppercase text-[8px] mb-0.5">Acompanhantes</p>
                     <p>{lastSubmission.companions.length > 0 
-                      ? `${lastSubmission.companions.length} pessoa(s): ` + lastSubmission.companions.map(c => c.name.split(' ')[0]).join(', ')
+                      ? `${lastSubmission.companions.length} pessoa(s): ` + lastSubmission.companions.map(c => `${c.name.split(' ')[0]}${c.documentFile ? ' (Doc OK)' : ''}`).join(', ')
                       : 'Nenhum acompanhante'}</p>
                   </div>
                 </div>

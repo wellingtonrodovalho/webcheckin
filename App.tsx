@@ -486,7 +486,7 @@ const App: React.FC = () => {
     });
   };
 
-  const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => async (base64: string, ocrBase64?: string) => {
+  const handleUpload = (role: 'main' | 'companion' | 'pet', index?: number) => async (base64: string, ocrFiles?: string[]) => {
     if (role === 'main') {
       setFormData(prev => ({ ...prev, mainGuest: { ...prev.mainGuest, documentFile: base64 } }));
       setGuestErrors(prev => {
@@ -498,7 +498,8 @@ const App: React.FC = () => {
       setExtractingMainDoc(true);
       setMainDocFeedback(null);
       try {
-        const extracted = await extractDocumentData(ocrBase64 || base64);
+        const filesToRead = ocrFiles && ocrFiles.length > 0 ? ocrFiles : [base64];
+        const extracted = await extractDocumentData(filesToRead);
         const filledLabels: string[] = [];
 
         if (extracted.fullName) filledLabels.push(t.docFieldName);
@@ -596,7 +597,8 @@ const App: React.FC = () => {
       setExtractingCompDocs(prev => ({ ...prev, [index]: true }));
       setCompDocFeedback(prev => ({ ...prev, [index]: null }));
       try {
-        const extracted = await extractDocumentData(ocrBase64 || base64);
+        const filesToRead = ocrFiles && ocrFiles.length > 0 ? ocrFiles : [base64];
+        const extracted = await extractDocumentData(filesToRead);
         const filledLabels: string[] = [];
 
         if (extracted.fullName) filledLabels.push(t.docFieldName);
@@ -878,17 +880,6 @@ const App: React.FC = () => {
           </div>
 
           <div className="text-[10px] font-bold text-slate-400 text-right uppercase hidden xs:block">{t.creci}</div>
-          <a 
-            href="/Autorizacao_Sun_Square_1208A.pdf" 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10px] uppercase rounded-xl shadow-xs transition-all cursor-pointer"
-            title="Visualizar Relatório de Autorização Sun Square (Flat 1208A)"
-          >
-            <i className="fas fa-file-pdf"></i>
-            <span className="hidden sm:inline">Relatório 1208A</span>
-            <span className="sm:hidden">1208A</span>
-          </a>
           <button 
             onClick={() => setShowAdmin(true)} 
             className="p-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"

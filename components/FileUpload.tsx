@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Language, TRANSLATIONS } from '../translations';
+import { renderPdfFileToImages } from '../utils/pdfToImages';
 
 export interface ExtractFeedback {
   type: 'success' | 'warning' | 'error';
@@ -8,7 +9,7 @@ export interface ExtractFeedback {
 
 interface FileUploadProps {
   label: string;
-  onFileSelect: (base64: string, ocrBase64?: string) => void;
+  onFileSelect: (base64: string, ocrFiles?: string[]) => void;
   id: string;
   lang?: Language;
   value?: string;
@@ -65,54 +66,79 @@ const FileUpload: React.FC<FileUploadProps> = ({
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (ctx) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
       return canvas.toDataURL('image/jpeg', quality);
     }
     return '';
   };
 
-  const processFile = (file: File) => {
-    setIsProcessing(true);
-    const reader = new FileReader();
-
-    // Se for PDF, não passamos pelo Canvas (compressão), pois destruiria o arquivo
-    if (file.type === 'application/pdf') {
-      reader.onload = (e) => {
-        const base64 = e.target?.result as string;
-        setPreview(base64);
-        setFileType('pdf');
-        onFileSelect(base64, base64);
-        setIsProcessing(false);
-      };
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve((e.target?.result as string) || '');
+      reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
       reader.readAsDataURL(file);
-      return;
-    }
+    });
 
-    // Se for Imagem, geramos uma versão compacta para envio à planilha e uma nítida para leitura automática (OCR)
-    reader.onload = (e) => {
+  const normalizePdfDataUrl = (rawDataUrl: string): string => {
+    if (!rawDataUrl) return rawDataUrl;
+    const commaIdx = rawDataUrl.indexOf(',');
+    if (commaIdx === -1) return rawDataUrl;
+    const base64Part = rawDataUrl.slice(commaIdx + 1);
+    return `data:application/pdf;base64,${base64Part}`;
+  };
+
+  const processFile = async (file: File) => {
+    setIsProcessing(true);
+    try {
+      const isPdf =
+        file.type === 'application/pdf' ||
+        file.type === 'application/x-pdf' ||
+        file.name.toLowerCase().endsWith('.pdf');
+
+      if (isPdf) {
+        // Mantemos o PDF original para anexo no Google Drive e renderizamos páginas em JPEG nítido para leitura automática (OCR)
+        const [rawDataUrl, renderedPages] = await Promise.all([
+          readFileAsDataUrl(file),
+          renderPdfFileToImages(file, 2, 1600),
+        ]);
+        const pdfBase64 = normalizePdfDataUrl(rawDataUrl);
+        setPreview(pdfBase64);
+        setFileType('pdf');
+        setIsProcessing(false);
+        onFileSelect(pdfBase64, renderedPages.length > 0 ? renderedPages : [pdfBase64]);
+        return;
+      }
+
+      // Para imagens: geramos uma versão compacta para envio à planilha e uma nítida para leitura automática (OCR)
+      const rawImageUrl = await readFileAsDataUrl(file);
       const img = new Image();
       img.onload = () => {
         const compressedBase64 = resizeImage(img, 1000, 0.55);
         const ocrBase64 = resizeImage(img, 1600, 0.85);
+        setIsProcessing(false);
         if (compressedBase64) {
           setPreview(compressedBase64);
           setFileType('image');
-          onFileSelect(compressedBase64, ocrBase64 || compressedBase64);
+          onFileSelect(compressedBase64, [ocrBase64 || compressedBase64]);
         }
-        setIsProcessing(false);
       };
       img.onerror = () => {
         setIsProcessing(false);
       };
-      img.src = e.target?.result as string;
-    };
-    reader.readAsDataURL(file);
+      img.src = rawImageUrl;
+    } catch (err) {
+      console.error('Erro ao processar arquivo:', err);
+      setIsProcessing(false);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      processFile(file);
+      void processFile(file);
       // Permite selecionar o mesmo arquivo novamente caso o usuário queira refazer a leitura
       e.target.value = '';
     }
@@ -130,7 +156,7 @@ const FileUpload: React.FC<FileUploadProps> = ({
         <input
           type="file"
           id={id}
-          accept="image/jpeg,image/png,image/jpg,image/webp,application/pdf"
+          accept="image/jpeg,image/png,image/jpg,image/webp,application/pdf,.pdf"
           onChange={handleFileChange}
           className="hidden"
         />

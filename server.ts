@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -7,7 +7,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MAX_BASE64_LENGTH = 15 * 1024 * 1024; // ~11MB raw file
+const MAX_TOTAL_BASE64_LENGTH = 24 * 1024 * 1024;
+const MAX_FILES_PER_REQUEST = 3;
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -82,7 +83,7 @@ const DOCUMENT_EXTRACTION_SCHEMA = {
     },
     rg: {
       type: 'string',
-      description: 'RG, Identity Document number (with issuing agency/state if shown), or Passport/DNI number if foreign document. Empty string if absent.',
+      description: 'RG, Identity Document number (with issuing agency/state if shown), CIN unified number, or Passport/DNI number if foreign document. Empty string if absent.',
     },
     nationality: {
       type: 'string',
@@ -90,11 +91,11 @@ const DOCUMENT_EXTRACTION_SCHEMA = {
     },
     addressStreet: {
       type: 'string',
-      description: 'Street name and number if printed on the document. Empty string if not present.',
+      description: 'Street name and number if residential address is printed on the document. Empty string if not present.',
     },
     addressDistrict: {
       type: 'string',
-      description: 'Neighborhood/district if printed on the document. Empty string if not present.',
+      description: 'Neighborhood/district if residential address is printed on the document. Empty string if not present.',
     },
     addressCityState: {
       type: 'string',
@@ -121,7 +122,22 @@ const DOCUMENT_EXTRACTION_SCHEMA = {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '16mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  // Garante resposta JSON legível caso o parser de corpo falhe (ex: arquivo muito grande)
+  app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({
+        error: 'O arquivo enviado é muito grande para leitura automática. Envie uma imagem ou PDF menor.',
+      });
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      return res.status(400).json({
+        error: 'Requisição inválida ao enviar o documento.',
+      });
+    }
+    return next(err);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -136,58 +152,79 @@ async function startServer() {
         });
       }
 
-      const { fileDataUrl } = req.body ?? {};
-      if (typeof fileDataUrl !== 'string' || !fileDataUrl.startsWith('data:')) {
+      const rawList: unknown[] = Array.isArray(req.body?.files)
+        ? req.body.files
+        : typeof req.body?.fileDataUrl === 'string'
+          ? [req.body.fileDataUrl]
+          : [];
+
+      const fileUrls = rawList
+        .filter((item): item is string => typeof item === 'string' && item.startsWith('data:'))
+        .slice(0, MAX_FILES_PER_REQUEST);
+
+      if (fileUrls.length === 0) {
         return res.status(400).json({ error: 'Arquivo inválido. Envie uma imagem ou PDF válido.' });
       }
 
-      if (fileDataUrl.length > MAX_BASE64_LENGTH) {
+      const totalLength = fileUrls.reduce((acc, s) => acc + s.length, 0);
+      if (totalLength > MAX_TOTAL_BASE64_LENGTH) {
         return res.status(413).json({ error: 'Arquivo muito grande para leitura automática.' });
       }
 
-      const match = fileDataUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (!match) {
-        return res.status(400).json({ error: 'Formato de arquivo não suportado.' });
+      const mediaBlocks: Array<
+        | { type: 'document'; mime_type: string; data: string }
+        | { type: 'image'; mime_type: string; data: string }
+      > = [];
+
+      for (const fileDataUrl of fileUrls) {
+        const match = fileDataUrl.match(/^data:([^;,]+)(?:;[^,]*)*;base64,(.+)$/i);
+        if (!match) {
+          return res.status(400).json({ error: 'Formato de arquivo não suportado.' });
+        }
+
+        let mimeType = match[1].toLowerCase().trim();
+        const base64Data = match[2].replace(/\s+/g, '');
+
+        if (mimeType === 'application/x-pdf') {
+          mimeType = 'application/pdf';
+        } else if (mimeType === 'image/jpg') {
+          mimeType = 'image/jpeg';
+        }
+
+        if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+          return res.status(400).json({
+            error: 'Tipo de arquivo não suportado. Use JPEG, PNG, WEBP ou PDF.',
+          });
+        }
+
+        if (mimeType === 'application/pdf') {
+          mediaBlocks.push({ type: 'document', mime_type: 'application/pdf', data: base64Data });
+        } else {
+          mediaBlocks.push({ type: 'image', mime_type: mimeType, data: base64Data });
+        }
       }
-
-      let mimeType = match[1].toLowerCase().trim();
-      const base64Data = match[2];
-
-      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-        return res.status(400).json({
-          error: 'Tipo de arquivo não suportado. Use JPEG, PNG, WEBP ou PDF.',
-        });
-      }
-
-      if (mimeType === 'image/jpg') {
-        mimeType = 'image/jpeg';
-      }
-
-      const mediaBlock =
-        mimeType === 'application/pdf'
-          ? { type: 'document' as const, mime_type: 'application/pdf', data: base64Data }
-          : { type: 'image' as const, mime_type: mimeType, data: base64Data };
 
       const interaction = await runWithRetry(() =>
         ai.interactions.create({
-          model: 'gemini-helium',
+          model: 'gemini-3.5-flash-lite',
           system_instruction:
-            'Você é um especialista em OCR e leitura de documentos de identificação (RG, CNH, CIN/Nova Carteira de Identidade, Passaporte, RNE/CRNM e comprovantes) para check-in de hospedagem no Brasil. ' +
-            'Extraia APENAS os dados que estão claramente visíveis e legíveis no documento fornecido. ' +
+            'Você é um especialista em OCR e leitura de documentos de identificação (RG, CNH, CNH Digital, CIN/Nova Carteira de Identidade Nacional, Passaporte, RNE/CRNM e comprovantes) para check-in de hospedagem no Brasil. ' +
+            'O usuário pode enviar uma ou mais páginas do mesmo documento (por exemplo, frente e verso). Combine as informações visíveis em todas as páginas fornecidas. ' +
+            'Extraia APENAS os dados que estão claramente visíveis e legíveis. ' +
             'NUNCA invente, deduza ou complete números ou nomes ilegíveis; retorne string vazia ("") para qualquer campo ausente ou borrado. ' +
-            'Na CNH brasileira, o campo "DOC. IDENTIDADE / ORG. EMISSOR / UF" corresponde ao RG e o campo "CPF" corresponde ao CPF (não confunda o número de registro da CNH com o RG ou CPF). ' +
-            'Na CIN (Nova Carteira de Identidade Nacional), coloque o número no campo cpf; se houver número de RG separado coloque em rg, caso contrário deixe rg vazio. ' +
+            'Na CNH brasileira (física ou digital), o campo "DOC. IDENTIDADE / ORG. EMISSOR / UF" corresponde ao RG e o campo "CPF" corresponde ao CPF (não confunda o número de registro da CNH com o RG ou CPF). ' +
+            'Na CIN (Nova Carteira de Identidade Nacional), o CPF é o número único de registro nacional: preencha o campo cpf com o CPF formatado; se houver um RG estadual separado use-o no campo rg, caso contrário repita o número do CPF no campo rg. ' +
             'Em passaportes ou documentos estrangeiros sem CPF brasileiro, coloque o número do passaporte/DNI em rg e deixe cpf vazio. ' +
             'NÃO preencha endereço residencial com "Naturalidade" ou "Local de Nascimento"; preencha campos de endereço apenas se houver um endereço residencial explícito no documento.',
           input: [
-            mediaBlock,
+            ...mediaBlocks,
             {
               type: 'text',
-              text: 'Analise este documento de identificação e extraia os dados do titular no formato JSON especificado.',
+              text: 'Analise o documento de identificação fornecido e extraia os dados do titular no formato JSON especificado.',
             },
           ],
           generation_config: {
-            thinking_level: 'low',
+            thinking_level: 'minimal',
           },
           response_format: {
             type: 'text',
@@ -234,7 +271,7 @@ async function startServer() {
       const status = err?.status || err?.code;
       if (status === 403 || status === 400) {
         return res.status(502).json({
-          error: 'Não foi possível autenticar a leitura automática. Verifique a chave de API nas configurações.',
+          error: 'Não foi possível autenticar ou processar este arquivo. Tente enviar uma foto ou outro PDF.',
         });
       }
       if (status === 429) {

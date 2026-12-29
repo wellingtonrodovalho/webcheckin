@@ -13,16 +13,33 @@ export interface ExtractedDocumentData {
   addressZipCode?: string;
 }
 
-export const extractDocumentData = async (fileDataUrl: string): Promise<ExtractedDocumentData> => {
+export const extractDocumentData = async (
+  fileDataOrList: string | string[]
+): Promise<ExtractedDocumentData> => {
+  const files = Array.isArray(fileDataOrList) ? fileDataOrList : [fileDataOrList];
+
   const response = await fetch('/api/extract-document', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fileDataUrl }),
+    body: JSON.stringify({ files }),
   });
 
-  const payload = await response.json().catch(() => ({}));
+  const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(payload?.error || 'Não foi possível ler os dados do documento.');
+    if (payload?.error) {
+      throw new Error(payload.error);
+    }
+    if (response.status === 413) {
+      throw new Error('O arquivo é muito grande para leitura automática. Tente enviar uma imagem ou PDF menor.');
+    }
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      throw new Error('O servidor demorou para ler o documento. Tente novamente ou preencha os campos manualmente.');
+    }
+    throw new Error('Não foi possível ler os dados do documento.');
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Resposta inesperada ao ler o documento.');
   }
 
   return payload as ExtractedDocumentData;

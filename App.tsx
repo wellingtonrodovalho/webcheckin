@@ -905,9 +905,29 @@ const App: React.FC = () => {
           {step === FormStep.CONSENT && (
             <div className="space-y-6 text-center py-4">
               <h2 className="text-2xl font-black text-slate-800">{t.consentTitle}</h2>
-              <p className="text-slate-500 text-sm leading-relaxed">
-                {t.consentDesc}
-              </p>
+              <div className="space-y-4 text-slate-600 text-sm leading-relaxed text-left bg-slate-50 border border-slate-100 rounded-2xl p-5">
+                <p className="font-semibold text-slate-700 text-center">
+                  {t.consentDesc}
+                </p>
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-start gap-3">
+                    <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <i className="fas fa-key text-xs"></i>
+                    </div>
+                    <p>
+                      <strong className="text-slate-800">{t.consentItem1Title}</strong> {t.consentItem1Desc}
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <i className="fas fa-calendar-check text-xs"></i>
+                    </div>
+                    <p>
+                      <strong className="text-slate-800">{t.consentItem2Title}</strong> {t.consentItem2Desc}
+                    </p>
+                  </div>
+                </div>
+              </div>
               <label 
                 id="field_lgpdConsent"
                 className={`flex items-center gap-4 p-5 rounded-2xl border cursor-pointer text-left transition-all ${

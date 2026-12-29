@@ -24,6 +24,10 @@ export interface TranslationDict {
   // Step 1: Consent
   consentTitle: string;
   consentDesc: string;
+  consentItem1Title: string;
+  consentItem1Desc: string;
+  consentItem2Title: string;
+  consentItem2Desc: string;
   consentCheck: string;
   consentButton: string;
 
@@ -203,8 +207,12 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     stepFinish: "Fim",
 
     consentTitle: "Bem-vindo ao Check-in",
-    consentDesc: "Precisamos de algumas informações para a sua hospedagem. Se a sua reserva foi feita via alugagoias.com.br ou Booking.com, geraremos seu contrato de locação temporária. Se foi realizada pelo Airbnb, geraremos sua autorização de entrada.",
-    consentCheck: "Autorizo o uso dos meus dados para fins contratuais (LGPD).",
+    consentDesc: "Precisamos de algumas informações para agilizar a sua hospedagem. Os dados são necessários para:",
+    consentItem1Title: "Autorização de entrada:",
+    consentItem1Desc: "exigência obrigatória da convenção e do regimento interno do condomínio.",
+    consentItem2Title: "Gestão da estadia:",
+    consentItem2Desc: "controle de reservas junto aos proprietários dos imóveis.",
+    consentCheck: "AUTORIZO O USO DOS MEUS DADOS PARA FINS CONTRATUAIS, CONTROLE DE ACESSO E GESTÃO DA RESERVA (LGPD).",
     consentButton: "INICIAR CADASTRO",
 
     resTitle: "1. Dados da Hospedagem",
@@ -375,8 +383,12 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     stepFinish: "End",
 
     consentTitle: "Welcome to Check-in",
-    consentDesc: "We need some details for your stay. If your booking was made via alugagoias.com.br or Booking.com, we will generate your short-term lease agreement. If made via Airbnb, we will generate your entry authorization.",
-    consentCheck: "I authorize the use of my data for contractual purposes (LGPD).",
+    consentDesc: "We need some information to streamline your stay. This data is required for:",
+    consentItem1Title: "Entry authorization:",
+    consentItem1Desc: "mandatory requirement under the condominium's bylaws and house rules.",
+    consentItem2Title: "Stay management:",
+    consentItem2Desc: "booking control and coordination with property owners.",
+    consentCheck: "I AUTHORIZE THE USE OF MY DATA FOR CONTRACTUAL PURPOSES, ACCESS CONTROL, AND RESERVATION MANAGEMENT (LGPD).",
     consentButton: "START CHECK-IN",
 
     resTitle: "1. Lodging Details",
@@ -547,8 +559,12 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     stepFinish: "Fin",
 
     consentTitle: "Bienvenido al Check-in",
-    consentDesc: "Necesitamos algunos datos para su estadía. Si su reserva fue realizada a través de alugagoias.com.br o Booking.com, generaremos su contrato de arrendamiento temporal. Si fue realizada por Airbnb, generaremos su autorización de ingreso.",
-    consentCheck: "Autorizo el uso de mis datos con fines contractuales (LGPD).",
+    consentDesc: "Necesitamos algunos datos para agilizar su estadía. Esta información es necesaria para:",
+    consentItem1Title: "Autorización de ingreso:",
+    consentItem1Desc: "requisito obligatorio de la convención y del reglamento interno del condominio.",
+    consentItem2Title: "Gestión de la estadía:",
+    consentItem2Desc: "control de reservas junto a los propietarios de los inmuebles.",
+    consentCheck: "AUTORIZO EL USO DE MIS DATOS PARA FINES CONTRACTUALES, CONTROL DE ACCESO Y GESTIÓN DE LA RESERVA (LGPD).",
     consentButton: "INICIAR REGISTRO",
 
     resTitle: "1. Datos del Alojamiento",

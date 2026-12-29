@@ -99,10 +99,10 @@ const FileUpload: React.FC<FileUploadProps> = ({
         file.name.toLowerCase().endsWith('.pdf');
 
       if (isPdf) {
-        // Mantemos o PDF original para anexo no Google Drive e renderizamos páginas em JPEG nítido para leitura automática (OCR)
+        // Mantemos o PDF original para anexo no Google Drive e renderizamos páginas em JPEG leve e nítido para leitura automática (OCR)
         const [rawDataUrl, renderedPages] = await Promise.all([
           readFileAsDataUrl(file),
-          renderPdfFileToImages(file, 2, 1600),
+          renderPdfFileToImages(file, 2, 1280),
         ]);
         const pdfBase64 = normalizePdfDataUrl(rawDataUrl);
         setPreview(pdfBase64);
@@ -112,12 +112,12 @@ const FileUpload: React.FC<FileUploadProps> = ({
         return;
       }
 
-      // Para imagens: geramos uma versão compacta para envio à planilha e uma nítida para leitura automática (OCR)
+      // Para imagens: geramos uma versão compacta para envio à planilha e uma nítida (1280px) para leitura automática (OCR)
       const rawImageUrl = await readFileAsDataUrl(file);
       const img = new Image();
       img.onload = () => {
         const compressedBase64 = resizeImage(img, 1000, 0.55);
-        const ocrBase64 = resizeImage(img, 1600, 0.85);
+        const ocrBase64 = resizeImage(img, 1280, 0.78);
         setIsProcessing(false);
         if (compressedBase64) {
           setPreview(compressedBase64);
@@ -127,6 +127,12 @@ const FileUpload: React.FC<FileUploadProps> = ({
       };
       img.onerror = () => {
         setIsProcessing(false);
+        // Caso o navegador não consiga decodificar a imagem no canvas, ainda envia o arquivo original para tentativa no servidor
+        if (rawImageUrl.startsWith('data:image/')) {
+          setPreview(rawImageUrl);
+          setFileType('image');
+          onFileSelect(rawImageUrl, [rawImageUrl]);
+        }
       };
       img.src = rawImageUrl;
     } catch (err) {

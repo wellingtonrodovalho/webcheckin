@@ -1,4 +1,5 @@
-import express, { Request, Response, NextFunction } from 'express';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -6,14 +7,25 @@ import { GoogleGenAI } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 const MAX_TOTAL_BASE64_LENGTH = 24 * 1024 * 1024;
 const MAX_FILES_PER_REQUEST = 3;
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+let cachedAi: GoogleGenAI | null = null;
+let cachedApiKey = '';
+
+function getAiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  if (!cachedAi || cachedApiKey !== apiKey) {
+    cachedAi = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    cachedApiKey = apiKey;
+  }
+  return cachedAi;
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -43,6 +55,52 @@ function cleanString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function extractTextFromInteraction(interaction: any): string {
+  if (typeof interaction?.output_text === 'string' && interaction.output_text.trim()) {
+    return interaction.output_text.trim();
+  }
+  if (Array.isArray(interaction?.steps)) {
+    const parts: string[] = [];
+    for (const step of interaction.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const block of step.content) {
+          if (block?.type === 'text' && typeof block.text === 'string') {
+            parts.push(block.text);
+          }
+        }
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join('').trim();
+    }
+  }
+  return '';
+}
+
+function parseJsonSafe(rawText: string): Record<string, unknown> | null {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    const obj = JSON.parse(cleaned);
+    if (obj && typeof obj === 'object') return obj as Record<string, unknown>;
+  } catch {
+    // Tenta localizar o objeto JSON dentro do texto caso haja texto extra
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const obj = JSON.parse(match[0]);
+        if (obj && typeof obj === 'object') return obj as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 async function runWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -55,7 +113,7 @@ async function runWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T>
       if (!isRetryable || attempt === maxRetries) {
         throw err;
       }
-      const delayMs = 600 * Math.pow(2, attempt);
+      const delayMs = 500 * Math.pow(2, attempt);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
@@ -120,11 +178,20 @@ const DOCUMENT_EXTRACTION_SCHEMA = {
   ],
 };
 
+const EXTRACTION_SYSTEM_INSTRUCTION =
+  'Você é um especialista em OCR e leitura de documentos de identificação (RG, CNH, CNH Digital, CIN/Nova Carteira de Identidade Nacional, Passaporte, RNE/CRNM e comprovantes) para check-in de hospedagem no Brasil. ' +
+  'O usuário pode enviar uma ou mais páginas do mesmo documento (por exemplo, frente e verso). Combine as informações visíveis em todas as páginas fornecidas. ' +
+  'Extraia APENAS os dados que estão claramente visíveis e legíveis. ' +
+  'NUNCA invente, deduza ou complete números ou nomes ilegíveis; retorne string vazia ("") para qualquer campo ausente ou borrado. ' +
+  'Na CNH brasileira (física ou digital), o campo "DOC. IDENTIDADE / ORG. EMISSOR / UF" corresponde ao RG e o campo "CPF" corresponde ao CPF (não confunda o número de registro da CNH com o RG ou CPF). ' +
+  'Na CIN (Nova Carteira de Identidade Nacional), o CPF é o número único de registro nacional: preencha o campo cpf com o CPF formatado; se houver um RG estadual separado use-o no campo rg, caso contrário repita o número do CPF no campo rg. ' +
+  'Em passaportes ou documentos estrangeiros sem CPF brasileiro, coloque o número do passaporte/DNI em rg e deixe cpf vazio. ' +
+  'NÃO preencha endereço residencial com "Naturalidade" ou "Local de Nascimento"; preencha campos de endereço apenas se houver um endereço residencial explícito no documento.';
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
-  // Garante resposta JSON legível caso o parser de corpo falhe (ex: arquivo muito grande)
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     if (err?.type === 'entity.too.large' || err?.status === 413) {
       return res.status(413).json({
@@ -140,14 +207,15 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, hasGeminiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()) });
   });
 
   app.post('/api/extract-document', async (req, res) => {
     try {
-      if (!process.env.GEMINI_API_KEY) {
+      const ai = getAiClient();
+      if (!ai) {
         return res.status(503).json({
-          error: 'Chave da API Gemini não configurada no servidor.',
+          error: 'Chave da API Gemini não configurada no servidor (Settings > Secrets).',
           code: 'API_KEY_MISSING',
         });
       }
@@ -204,43 +272,67 @@ async function startServer() {
         }
       }
 
-      const interaction = await runWithRetry(() =>
-        ai.interactions.create({
-          model: 'gemini-3.5-flash-lite',
-          system_instruction:
-            'Você é um especialista em OCR e leitura de documentos de identificação (RG, CNH, CNH Digital, CIN/Nova Carteira de Identidade Nacional, Passaporte, RNE/CRNM e comprovantes) para check-in de hospedagem no Brasil. ' +
-            'O usuário pode enviar uma ou mais páginas do mesmo documento (por exemplo, frente e verso). Combine as informações visíveis em todas as páginas fornecidas. ' +
-            'Extraia APENAS os dados que estão claramente visíveis e legíveis. ' +
-            'NUNCA invente, deduza ou complete números ou nomes ilegíveis; retorne string vazia ("") para qualquer campo ausente ou borrado. ' +
-            'Na CNH brasileira (física ou digital), o campo "DOC. IDENTIDADE / ORG. EMISSOR / UF" corresponde ao RG e o campo "CPF" corresponde ao CPF (não confunda o número de registro da CNH com o RG ou CPF). ' +
-            'Na CIN (Nova Carteira de Identidade Nacional), o CPF é o número único de registro nacional: preencha o campo cpf com o CPF formatado; se houver um RG estadual separado use-o no campo rg, caso contrário repita o número do CPF no campo rg. ' +
-            'Em passaportes ou documentos estrangeiros sem CPF brasileiro, coloque o número do passaporte/DNI em rg e deixe cpf vazio. ' +
-            'NÃO preencha endereço residencial com "Naturalidade" ou "Local de Nascimento"; preencha campos de endereço apenas se houver um endereço residencial explícito no documento.',
-          input: [
-            ...mediaBlocks,
-            {
-              type: 'text',
-              text: 'Analise o documento de identificação fornecido e extraia os dados do titular no formato JSON especificado.',
+      const callExtraction = async (useSchema: boolean) =>
+        runWithRetry(() =>
+          ai.interactions.create({
+            model: 'gemini-3.5-flash-lite',
+            system_instruction: EXTRACTION_SYSTEM_INSTRUCTION,
+            input: [
+              ...mediaBlocks,
+              {
+                type: 'text',
+                text: useSchema
+                  ? 'Analise o documento de identificação fornecido e extraia os dados do titular no formato JSON especificado.'
+                  : 'Analise o documento de identificação fornecido e responda APENAS com um objeto JSON contendo as chaves: readable (boolean), documentType, fullName, cpf, rg, nationality, addressStreet, addressDistrict, addressCityState, addressZipCode (strings; use "" se ausente).',
+              },
+            ],
+            generation_config: {
+              thinking_level: 'minimal',
             },
-          ],
-          generation_config: {
-            thinking_level: 'minimal',
-          },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: DOCUMENT_EXTRACTION_SCHEMA,
-          },
-          store: false,
-        })
-      );
+            response_format: useSchema
+              ? {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: DOCUMENT_EXTRACTION_SCHEMA,
+                }
+              : {
+                  type: 'text',
+                  mime_type: 'application/json',
+                },
+            store: false,
+          })
+        );
 
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
-        return res.status(502).json({ error: 'Não foi possível ler o documento automaticamente.' });
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        const interaction = await callExtraction(true);
+        const rawText = extractTextFromInteraction(interaction);
+        parsed = rawText ? parseJsonSafe(rawText) : null;
+      } catch (firstErr) {
+        console.warn('Primeira tentativa com schema falhou, tentando JSON flexível:', firstErr);
       }
 
-      const parsed = JSON.parse(rawText);
+      if (!parsed) {
+        const fallbackInteraction = await callExtraction(false);
+        const fallbackText = extractTextFromInteraction(fallbackInteraction);
+        parsed = fallbackText ? parseJsonSafe(fallbackText) : null;
+      }
+
+      if (!parsed) {
+        return res.status(200).json({
+          readable: false,
+          documentType: '',
+          fullName: '',
+          cpf: '',
+          rg: '',
+          nationality: '',
+          addressStreet: '',
+          addressDistrict: '',
+          addressCityState: '',
+          addressZipCode: '',
+        });
+      }
+
       const extracted = {
         readable: Boolean(parsed.readable),
         documentType: cleanString(parsed.documentType),
@@ -264,14 +356,19 @@ async function startServer() {
 
       return res.json({
         ...extracted,
-        readable: extracted.readable && hasAnyData,
+        readable: hasAnyData,
       });
     } catch (err: any) {
       console.error('Erro na extração de documento via Gemini:', err);
       const status = err?.status || err?.code;
-      if (status === 403 || status === 400) {
+      if (status === 403 || status === 401) {
         return res.status(502).json({
-          error: 'Não foi possível autenticar ou processar este arquivo. Tente enviar uma foto ou outro PDF.',
+          error: 'Chave da API Gemini sem permissão ou inválida. Verifique em Settings > Secrets.',
+        });
+      }
+      if (status === 400) {
+        return res.status(400).json({
+          error: 'Não foi possível processar este arquivo. Tente enviar uma foto nítida ou outro PDF.',
         });
       }
       if (status === 429) {
@@ -287,7 +384,8 @@ async function startServer() {
 
   app.post('/api/generate-contract', async (req, res) => {
     try {
-      if (!process.env.GEMINI_API_KEY) {
+      const ai = getAiClient();
+      if (!ai) {
         return res.status(503).json({ error: 'Chave da API Gemini não configurada no servidor.' });
       }
 
@@ -304,7 +402,7 @@ async function startServer() {
         })
       );
 
-      const text = interaction.output_text?.trim();
+      const text = extractTextFromInteraction(interaction);
       if (!text) {
         return res.status(502).json({ error: 'Resposta da API vazia.' });
       }

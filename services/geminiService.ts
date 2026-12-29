@@ -17,14 +17,32 @@ export const extractDocumentData = async (
   fileDataOrList: string | string[]
 ): Promise<ExtractedDocumentData> => {
   const files = Array.isArray(fileDataOrList) ? fileDataOrList : [fileDataOrList];
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
 
-  const response = await fetch('/api/extract-document', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files }),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api/extract-document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files }),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === 'AbortError') {
+      throw new Error('A leitura demorou mais que o esperado. Tente novamente ou preencha manualmente.');
+    }
+    throw new Error('Erro de conexão ao ler o documento. Verifique sua internet ou preencha manualmente.');
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
-  const payload = await response.json().catch(() => null);
+  const contentType = response.headers.get('content-type') || '';
+  const payload = contentType.includes('application/json')
+    ? await response.json().catch(() => null)
+    : null;
+
   if (!response.ok) {
     if (payload?.error) {
       throw new Error(payload.error);
@@ -33,13 +51,13 @@ export const extractDocumentData = async (
       throw new Error('O arquivo é muito grande para leitura automática. Tente enviar uma imagem ou PDF menor.');
     }
     if (response.status === 502 || response.status === 503 || response.status === 504) {
-      throw new Error('O servidor demorou para ler o documento. Tente novamente ou preencha os campos manualmente.');
+      throw new Error('O servidor demorou para responder na leitura do documento. Tente novamente ou preencha manualmente.');
     }
-    throw new Error('Não foi possível ler os dados do documento.');
+    throw new Error(`Não foi possível ler os dados do documento (código ${response.status}).`);
   }
 
   if (!payload || typeof payload !== 'object') {
-    throw new Error('Resposta inesperada ao ler o documento.');
+    throw new Error('O serviço de leitura automática não respondeu corretamente. Preencha os campos manualmente.');
   }
 
   return payload as ExtractedDocumentData;
